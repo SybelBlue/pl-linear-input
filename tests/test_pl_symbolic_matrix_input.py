@@ -1,0 +1,198 @@
+from __future__ import annotations
+
+import copy
+import importlib
+
+import lxml.html
+import pytest
+from prairielearn.internal.traverse import traverse_and_replace
+
+matrix = importlib.import_module("pl-symbolic-matrix-input")
+SOURCE = (
+    '<pl-symbolic-matrix-input rows="2" columns="2" aria-label="Matrix A" label="\\(A=\\)">'
+    + "".join(
+        f'<pl-symbolic-input answers-name="a{index}" formula-editor="true" '
+        'variables="x" size="18" weight="2"></pl-symbolic-input>'
+        for index in range(4)
+    )
+    + "</pl-symbolic-matrix-input>"
+)
+
+
+@pytest.mark.parametrize("panel", ["question", "submission", "answer"])
+def test_native_cells_keep_answer_configuration_and_row_order(panel: str) -> None:
+    data = {
+        "panel": panel,
+        "raw_submitted_answers": {"a0-latex": "x^2"},
+        "format_errors": {"a2": "Invalid expression"},
+        "partial_scores": {"a0": {"score": 1}},
+    }
+    before = copy.deepcopy(data)
+    matrix.prepare(SOURCE, data)
+    rendered = lxml.html.fragment_fromstring(matrix.render(SOURCE, data))
+    assert data == before
+    assert rendered.get("role") == "group"
+    assert rendered.get("aria-label") == "Matrix A"
+    cells = rendered.findall(".//pl-symbolic-input")
+    assert [cell.get("answers-name") for cell in cells] == ["a0", "a1", "a2", "a3"]
+    assert [cell.get("show-help-text") for cell in cells] == [
+        "false",
+        "false",
+        "false",
+        "true",
+    ]
+    for index, cell in enumerate(cells):
+        assert cell.get("variables") == "x"
+        assert cell.get("weight") == "2"
+        assert cell.get("formula-editor") == "true"
+        assert cell.get("display") == "inline"
+        assert cell.get("aria-label") == (
+            f"Matrix A, row {index // 2 + 1} of 2, column {index % 2 + 1} of 2"
+        )
+
+
+def test_render_traversal_collects_native_input_dependencies() -> None:
+    processed = []
+
+    def replace(element: lxml.html.HtmlElement):
+        if element.tag == "pl-symbolic-matrix-input":
+            return matrix.render(lxml.html.tostring(element, encoding="unicode"), {})
+        if element.tag == "pl-symbolic-input":
+            processed.append(element.get("answers-name"))
+            return '<math-field aria-label="Native editor"></math-field>'
+        return element
+
+    rendered = traverse_and_replace(SOURCE, replace)
+    assert processed == ["a0", "a1", "a2", "a3"]
+    assert "<pl-" not in rendered
+    assert rendered.count("<math-field") == 4
+
+
+@pytest.mark.parametrize("rows,columns", [(1, 4), (4, 1), (2, 2)])
+@pytest.mark.parametrize("brackets", ["square", "round", "angle", "none"])
+def test_dimensions_and_brackets(rows: int, columns: int, brackets: str) -> None:
+    source = SOURCE.replace(
+        'rows="2" columns="2"', f'rows="{rows}" columns="{columns}"'
+    )
+    source = source.replace(
+        'aria-label="Matrix A"', f'aria-label="Matrix A" brackets="{brackets}"'
+    )
+    rendered = matrix.render(source, {})
+    assert f"brackets-{brackets}" in rendered
+    assert f"repeat({columns}, max-content)" in rendered
+
+
+@pytest.mark.parametrize(
+    "old,new,match",
+    [
+        ('rows="2"', 'rows="0"', "positive integers"),
+        ('columns="2"', 'columns="-1"', "positive integers"),
+        ('columns="2"', 'columns="1"', "rows \\* columns"),
+        ('rows="2"', 'rows="1.5"', "integer"),
+        ('aria-label="Matrix A"', 'aria-label=" "', "aria-label"),
+        ('aria-label="Matrix A"', 'aria-label="A" brackets="bad"', "brackets"),
+        ('aria-label="Matrix A"', 'aria-label="A" display="wide"', "display"),
+        ('aria-label="Matrix A"', 'aria-label="A" show-help-text="bad"', "boolean"),
+        ('answers-name="a0"', 'answers-name="a1"', "distinct"),
+        ('formula-editor="true"', 'formula-editor="false"', "formula-editor"),
+        ('size="18"', 'size="0"', "size"),
+        ('weight="2"', 'weight="2" label="x"', "label"),
+        ("<pl-symbolic-input", "<pl-number-input", "Only pl-symbolic-input"),
+        (
+            "</pl-symbolic-matrix-input>",
+            "Extra text</pl-symbolic-matrix-input>",
+            "instructions",
+        ),
+    ],
+)
+def test_author_errors_are_reported(old: str, new: str, match: str) -> None:
+    with pytest.raises((ValueError, TypeError), match=match):
+        matrix.prepare(SOURCE.replace(old, new), {})
+
+
+def test_authored_accessible_names_are_preserved_and_labels_are_escaped() -> None:
+    source = SOURCE.replace(
+        'answers-name="a0"', 'answers-name="a0" aria-label="First entry"'
+    )
+    source = source.replace('label="\\(A=\\)"', 'label="&lt;script&gt; &amp; \\(A=\\)"')
+    rendered = lxml.html.fragment_fromstring(matrix.render(source, {}))
+    assert rendered.find(".//pl-symbolic-input").get("aria-label") == "First entry"
+    label = rendered.find(".//span[@aria-hidden='true']")
+    assert label.text.strip() == "<script> & \\(A=\\)"
+    assert label.find(".//script") is None
+    assert "<script>" not in rendered.find(".//script").text
+
+
+@pytest.mark.parametrize("panel", ["question", "submission", "answer"])
+def test_label_grid_suffix_and_help_share_one_control(panel: str) -> None:
+    source = SOURCE.replace(' label="', ' suffix="\\(\\mathrm{m}\\)" label="')
+    rendered = lxml.html.fragment_fromstring(matrix.render(source, {"panel": panel}))
+    control = rendered.find("span")
+    children = list(control)
+    assert children[0].get("class").startswith("pl-symbolic-matrix-input-label")
+    assert children[1].get("class").startswith("pl-symbolic-matrix-input-body")
+    assert children[2].get("class").startswith("pl-symbolic-matrix-input-suffix")
+    assert children[2].text.strip() == r"\(\mathrm{m}\)"
+    assert rendered.get("aria-describedby") == children[2].get("id")
+    assert ("input-group" in control.get("class").split()) == (panel == "question")
+    assert len(children) == (4 if panel == "question" else 3)
+    if panel == "question":
+        actions = children[-1]
+        assert "pl-symbolic-matrix-input-actions" in actions.get("class").split()
+        assert "pl-symbolic-matrix-input-keyboard" in actions[0].get("class").split()
+        assert actions[0].get("aria-label") == "Toggle formula keyboard"
+        assert actions[-1].get("class") == "pl-symbolic-matrix-input-help-slot"
+
+
+def test_inline_layout_can_complete_a_paragraph() -> None:
+    rendered = matrix.render(SOURCE, {})
+    paragraph = lxml.html.fromstring(f"<p>Before {rendered} after.</p>")
+    assert paragraph.tag == "p"
+    assert paragraph.find("div") is None
+    group = paragraph.find("span")
+    assert "pl-symbolic-matrix-input-inline" in group.get("class").split()
+    assert group.tail == " after."
+
+
+def test_block_layout_and_hidden_help() -> None:
+    source = SOURCE.replace(
+        'aria-label="Matrix A"',
+        'aria-label="Matrix A" display="block" show-help-text="false"',
+    )
+    rendered = lxml.html.fragment_fromstring(matrix.render(source, {}))
+    assert "pl-symbolic-matrix-input-inline" not in rendered.get("class").split()
+    assert rendered.find(".//span[@class='pl-symbolic-matrix-input-help-slot']") is None
+    assert all(
+        cell.get("show-help-text") == "false"
+        for cell in rendered.findall(".//pl-symbolic-input")
+    )
+    assert rendered.find(".//button[@aria-label='Toggle formula keyboard']") is not None
+    assert "PLSymbolicMatrixInput" in rendered.find("script").text
+
+
+def test_readonly_grid_omits_the_keyboard_control() -> None:
+    rendered = lxml.html.fragment_fromstring(
+        matrix.render(SOURCE, {"panel": "question", "editable": False})
+    )
+    assert rendered.find(".//button[@aria-label='Toggle formula keyboard']") is None
+
+
+@pytest.mark.parametrize("rows,columns", [(1, 1), (1, 3), (3, 1), (2, 2)])
+def test_tail_buttons_stack_only_for_multiple_cells(rows: int, columns: int) -> None:
+    source = (
+        f'<pl-symbolic-matrix-input rows="{rows}" columns="{columns}" aria-label="Matrix">'
+        + "".join(
+            f'<pl-symbolic-input answers-name="a{index}" formula-editor="true"></pl-symbolic-input>'
+            for index in range(rows * columns)
+        )
+        + "</pl-symbolic-matrix-input>"
+    )
+    rendered = lxml.html.fragment_fromstring(matrix.render(source, {}))
+    control = rendered.find("span")
+    actions = control[-1]
+    classes = actions.get("class").split()
+    assert "pl-symbolic-matrix-input-actions" in classes
+    assert ("btn-group-vertical" in classes) == (rows * columns > 1)
+    assert ("btn-group" in classes) == (rows * columns == 1)
+    assert actions[0].get("aria-label") == "Toggle formula keyboard"
+    assert actions[1].get("class") == "pl-symbolic-matrix-input-help-slot"

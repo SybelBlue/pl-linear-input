@@ -1,0 +1,30 @@
+{
+  "$schema": "http://json-schema.org/draft-06/schema#",
+  "type": "object",
+  "required": [
+    "answers-name",
+    "formula-editor"
+  ],
+  "description": "A managed matrix cell. Native pl-symbolic-input attributes are validated by PrairieLearn during prepare.",
+  "properties": {
+    "answers-name": {
+      "type": "string",
+      "pattern": "\\S"
+    },
+    "formula-editor": {
+      "enum": ["true"]
+    },
+    "aria-label": { "type": "string" },
+    "variables": { "type": "string" },
+    "correct-answer": {
+      "type": "string"
+    },
+    "placeholder": { "type": "string" },
+    "size": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "weight": { "type": "integer" }
+  },
+  "additionalProperties": true
+}

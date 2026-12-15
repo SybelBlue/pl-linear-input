@@ -1,0 +1,58 @@
+{
+  "$schema": "http://json-schema.org/draft-06/schema#",
+  "type": "object",
+  "required": [
+    "rows",
+    "columns",
+    "aria-label"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "rows": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "columns": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "aria-label": {
+      "type": "string",
+      "pattern": "\\S"
+    },
+    "label": { "type": "string" },
+    "suffix": { "type": "string" },
+    "grading-method": {
+      "type": "string",
+      "enum": [
+        "component",
+        "total",
+        "colinear"
+      ],
+      "default": "component"
+    },
+    "placeholder-stub": {
+      "type": "string",
+      "description": "Base text for cell placeholders; defaults to a when both dimensions exceed 1, and v otherwise."
+    },
+    "display": {
+      "type": "string",
+      "enum": ["inline", "block"],
+      "default": "inline"
+    },
+    "show-help-text": {
+      "type": "boolean",
+      "default": true
+    },
+    "brackets": {
+      "type": "string",
+      "enum": [
+        "square",
+        "round",
+        "angle",
+        "none"
+      ],
+      "default": "square"
+    }
+  }
+}
