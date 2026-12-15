@@ -1,0 +1,33 @@
+{
+  "pluginModule": "./.htmlmustache/htmlmustache-plugin.ts",
+  "include": [
+    "elements/**/*.mustache",
+    "questions/**/question.html"
+  ],
+  "rules": {
+    "customTagSchema": "error"
+  },
+  "customTags": [
+    {
+      "name": "pl-question-panel",
+      "display": "block"
+    },
+    {
+      "name": "pl-symbolic-matrix-input",
+      "display": "inline",
+      "schema": "./elements/pl-symbolic-matrix-input/pl-symbolic-matrix-input.schema.json",
+      "children": [
+        {
+          "name": "pl-symbolic-matrix-cell"
+        },
+        {
+          "name": "pl-symbolic-input"
+        }
+      ]
+    },
+    {
+      "name": "pl-symbolic-matrix-cell",
+      "schema": "./elements/pl-symbolic-matrix-input/pl-symbolic-matrix-cell.schema.json"
+    }
+  ]
+}

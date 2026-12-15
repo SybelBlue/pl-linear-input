@@ -1,0 +1,11 @@
+{
+  "controller": "pl-symbolic-matrix-input.py",
+  "dependencies": {
+    "elementScripts": [
+      "pl-symbolic-matrix-input.js"
+    ],
+    "elementStyles": [
+      "pl-symbolic-matrix-input.css"
+    ]
+  }
+}

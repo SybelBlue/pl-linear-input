@@ -1,0 +1,20 @@
+{
+  "name": "pl-symbolic-matrix-input",
+  "title": "Demo course for pl-symbolic-matrix-input",
+  "assessmentSets": [
+    {
+      "abbreviation": "D",
+      "name": "Demo",
+      "heading": "Demos",
+      "color": "green1"
+    }
+  ],
+  "topics": [
+    {
+      "name": "Element demo",
+      "color": "blue3",
+      "description": "Examples of pl-symbolic-matrix-input"
+    }
+  ],
+  "timezone": "America/Los_Angeles"
+}

@@ -1,0 +1,9 @@
+.venv/
+node_modules/
+.pnpm-store/
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+.htmlmustache/
+.prairielearn/schemas/
+serverFilesCourse/plutil/

@@ -1,0 +1,11 @@
+{
+  "type": "module",
+  "private": true,
+  "engines": {
+    "pnpm": "^11.19.0"
+  },
+  "devDependencies": {
+    "@prairielearn/tree-sitter-htmlmustache": "1.4.3",
+    "@sybelblue/prairielearn-navigator": "^0.3.1"
+  }
+}

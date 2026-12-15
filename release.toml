@@ -1,0 +1,16 @@
+version = 2
+source_branch = "main"
+target_branch = "release"
+history_source = "elements/pl-symbolic-matrix-input"
+
+[[include]]
+source = "elements/pl-symbolic-matrix-input"
+destination = "."
+
+[[include]]
+source = "README.md"
+destination = "README.md"
+
+[[include]]
+source = "LICENSE"
+destination = "LICENSE"

@@ -1,0 +1,13 @@
+version = 4
+
+[[package]]
+name = "prairielearn-schemas"
+revision = "80df62d3c49a9bf07a89824d193a66276352ebde"
+
+[[package]]
+name = "prairielearn-htmlmustache"
+revision = "80df62d3c49a9bf07a89824d193a66276352ebde"
+
+[[package]]
+name = "plutil"
+revision = "01a37d4f18592bea349da43befefec6def69cbdb"

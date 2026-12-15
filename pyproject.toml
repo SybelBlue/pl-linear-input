@@ -1,0 +1,55 @@
+[project]
+name = "pl-symbolic-matrix-input"
+version = "0.1.0"
+requires-python = ">=3.13"
+dependencies = ["chevron==0.14.0", "lxml>=6.1.0", "prairielearn", "numpy==2.4.6", "sympy==1.14.0"]
+
+[dependency-groups]
+dev = [
+  "jsonschema>=4.26.0",
+  "pl-e2e-test==0.2.4",
+  "pl-vendor==0.7.1",
+  "pyright>=1.1.414",
+  "pytest>=9.1.1",
+  "ruff>=0.16.3",
+]
+
+[tool.uv]
+package = false
+
+[tool.uv.sources.prairielearn]
+git = "https://github.com/PrairieLearn/PrairieLearn.git"
+rev = "2c60f70a0ef817a2dc33fe15cb8e56de5035d6ed"
+subdirectory = "apps/prairielearn/python"
+
+[tool.pyright]
+include = ["elements", "questions", "scripts"]
+extraPaths = ["serverFilesCourse"]
+reportMissingModuleSource = false
+
+[tool.pl-e2e-test]
+prairielearnVersion = "2c60f70a0ef817a2dc33fe15cb8e56de5035d6ed"
+
+[tool.pl-vendor]
+schema-version = 1
+
+[tool.pl-vendor.packages.prairielearn-schemas]
+path = ".prairielearn/schemas"
+url = "https://github.com/PrairieLearn/PrairieLearn.git"
+commit = "80df62d3c49a9bf07a89824d193a66276352ebde"
+subdirectory = "apps/prairielearn/src/schemas/schemas"
+
+[tool.pl-vendor.packages.prairielearn-htmlmustache]
+path = ".htmlmustache"
+url = "https://github.com/PrairieLearn/PrairieLearn.git"
+commit = "80df62d3c49a9bf07a89824d193a66276352ebde"
+subdirectory = "apps/prairielearn/src/lib/element-schemas"
+exclude = ["**/*.test.ts"]
+
+[tool.pytest.ini_options]
+pythonpath = ["serverFilesCourse"]
+
+[tool.pl-vendor.packages.plutil]
+path = "serverFilesCourse/plutil"
+url = "https://github.com/SybelBlue/plutil.git"
+commit = "01a37d4f18592bea349da43befefec6def69cbdb"

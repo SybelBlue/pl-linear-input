@@ -1,0 +1,27 @@
+{
+  "uuid": "cb352e86-70e2-4ea0-b6f0-eb2daf1b5efe",
+  "type": "Homework",
+  "title": "Demo Gallery",
+  "set": "Demo",
+  "module": "Element demos",
+  "number": "1",
+  "zones": [
+    {
+      "questions": [
+        {
+          "id": "demo/components",
+          "points": 1
+        },
+        {
+          "id": "demo/total",
+          "points": 1
+        },
+        {
+          "id": "demo/colinear",
+          "points": 1
+        }
+      ]
+    }
+  ],
+  "shareSourcePublicly": true
+}
