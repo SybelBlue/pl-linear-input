@@ -95,9 +95,18 @@ Default placeholders use space-separated Unicode row and column subscripts,
 such as `a₁ ₁` and `a₂ ₃` when both dimensions exceed 1.
 Dimensions of size 1 are omitted: row and column
 vectors use `v₁`, `v₂`, and so on; a single cell uses `v`.
-Set `placeholder-stub="n"` on the grid to use `n₁`, `n₂`, etc. for a vector,
-or `n₁ ₁`, `n₁ ₂`, etc. for a matrix.
-Set a cell's `placeholder` to override its default.
+
+Set `placeholder` on the grid to supply a template for all cells. A cell's own
+`placeholder` overrides the grid's template, and `placeholder=""` clears it for
+that cell. Both attributes replace `[[row]]` and `[[col]]` with 1-based
+coordinates. All other text passes through literally, including LaTeX braces.
+Use `\(` and `\)` around math in the formula editor's placeholder. For example,
+`placeholder="\(\alpha_{[[row]],[[col]]}\)"` displays an alpha with subscript
+`2,3` at row 2, column 3. To migrate from `placeholder-stub="n"`, use
+`placeholder="\(n_{[[row]]}\)"` for a column vector,
+`placeholder="\(n_{[[col]]}\)"` for a row vector, or
+`placeholder="\(n_{[[row]],[[col]]}\)"` for a matrix.
+
 The element supplies an accessible row/column name unless a child has its own
 `aria-label`. The final cell supplies the native help popover; the element's
 client script moves that button outside the brackets, to the end of the whole

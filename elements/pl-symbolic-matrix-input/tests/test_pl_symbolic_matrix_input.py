@@ -51,6 +51,65 @@ def test_native_cells_keep_answer_configuration_and_row_order(panel: str) -> Non
         )
 
 
+@pytest.mark.parametrize("cell_tag", ["pl-symbolic-input", "pl-symbolic-matrix-cell"])
+def test_cell_placeholders_override_matrix_template(cell_tag: str) -> None:
+    source = SOURCE.replace("pl-symbolic-input", cell_tag)
+    source = source.replace(
+        " label=", r' placeholder="\(\alpha_{[[row]],[[col]]}\)" label=', 1
+    )
+    source = source.replace(
+        'answers-name="a1"',
+        r'answers-name="a1" placeholder="\(\frac{[[col]]}{[[row]]}\) [[unknown]] {row}"',
+    )
+    source = source.replace('answers-name="a2"', 'answers-name="a2" placeholder=""')
+
+    rendered = lxml.html.fragment_fromstring(matrix.render(source, {}))
+    assert [
+        cell.get("placeholder") for cell in rendered.findall(".//pl-symbolic-input")
+    ] == [
+        r"\(\alpha_{1,1}\)",
+        r"\(\frac{2}{1}\) [[unknown]] {row}",
+        "",
+        r"\(\alpha_{2,2}\)",
+    ]
+
+
+@pytest.mark.parametrize(
+    "rows,columns,attribute,expected",
+    [
+        (2, 2, "", ["a₁ ₁", "a₁ ₂", "a₂ ₁", "a₂ ₂"]),
+        (1, 2, "", ["v₁", "v₂"]),
+        (2, 1, "", ["v₁", "v₂"]),
+        (1, 1, "", ["v"]),
+        (
+            2,
+            3,
+            ' placeholder="[[row]],[[col]]"',
+            ["1,1", "1,2", "1,3", "2,1", "2,2", "2,3"],
+        ),
+        (1, 2, ' placeholder="[[row]],[[col]]"', ["1,1", "1,2"]),
+        (2, 1, ' placeholder="[[row]],[[col]]"', ["1,1", "2,1"]),
+        (1, 1, ' placeholder="[[row]],[[col]]"', ["1,1"]),
+        (1, 1, ' placeholder=""', [""]),
+    ],
+)
+def test_matrix_placeholders_by_dimensions(
+    rows: int, columns: int, attribute: str, expected: list[str]
+) -> None:
+    source = (
+        f'<pl-symbolic-matrix-input rows="{rows}" columns="{columns}" '
+        f'aria-label="Matrix"{attribute}>'
+        + "".join(
+            f'<pl-symbolic-input answers-name="a{index}" formula-editor="true"></pl-symbolic-input>'
+            for index in range(rows * columns)
+        )
+        + "</pl-symbolic-matrix-input>"
+    )
+    rendered = lxml.html.fragment_fromstring(matrix.render(source, {}))
+    cells = rendered.findall(".//pl-symbolic-input")
+    assert [cell.get("placeholder") for cell in cells] == expected
+
+
 def test_render_traversal_collects_native_input_dependencies() -> None:
     processed = []
 
@@ -95,6 +154,11 @@ def test_dimensions_and_brackets(rows: int, columns: int, brackets: str) -> None
         ('aria-label="Matrix A"', 'aria-label=" "', "aria-label"),
         ('aria-label="Matrix A"', 'aria-label="A" brackets="bad"', "brackets"),
         ('aria-label="Matrix A"', 'aria-label="A" display="wide"', "display"),
+        (
+            'aria-label="Matrix A"',
+            'aria-label="A" placeholder-stub="n"',
+            "placeholder-stub",
+        ),
         ('aria-label="Matrix A"', 'aria-label="A" show-help-text="bad"', "boolean"),
         ('answers-name="a0"', 'answers-name="a1"', "distinct"),
         ('formula-editor="true"', 'formula-editor="false"', "formula-editor"),
