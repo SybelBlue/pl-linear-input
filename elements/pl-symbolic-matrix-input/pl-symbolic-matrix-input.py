@@ -46,8 +46,8 @@ def _configuration(
     if not pl.get_string_attrib(element, "aria-label").strip():
         raise ValueError("aria-label must not be blank.")
     brackets = pl.get_string_attrib(element, "brackets", "square")
-    if brackets not in {"square", "round", "angle", "none"}:
-        raise ValueError("brackets must be square, round, angle, or none.")
+    if brackets not in {"square", "round", "angle", "bar", "barbar", "none"}:
+        raise ValueError("brackets must be square, round, angle, bar, barbar, or none.")
     if pl.get_string_attrib(element, "display", "inline") not in {"inline", "block"}:
         raise ValueError("display must be inline or block.")
     pl.get_boolean_attrib(element, "show-help-text", True)

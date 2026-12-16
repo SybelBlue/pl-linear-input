@@ -69,7 +69,9 @@ def test_render_traversal_collects_native_input_dependencies() -> None:
 
 
 @pytest.mark.parametrize("rows,columns", [(1, 4), (4, 1), (2, 2)])
-@pytest.mark.parametrize("brackets", ["square", "round", "angle", "none"])
+@pytest.mark.parametrize(
+    "brackets", ["square", "round", "angle", "bar", "barbar", "none"]
+)
 def test_dimensions_and_brackets(rows: int, columns: int, brackets: str) -> None:
     source = SOURCE.replace(
         'rows="2" columns="2"', f'rows="{rows}" columns="{columns}"'
@@ -77,6 +79,7 @@ def test_dimensions_and_brackets(rows: int, columns: int, brackets: str) -> None
     source = source.replace(
         'aria-label="Matrix A"', f'aria-label="Matrix A" brackets="{brackets}"'
     )
+    matrix.prepare(source, {})
     rendered = matrix.render(source, {})
     assert f"brackets-{brackets}" in rendered
     assert f"repeat({columns}, max-content)" in rendered

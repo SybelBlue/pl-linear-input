@@ -80,8 +80,10 @@ For several inline matrices, use a wrapping row such as
 `<div class="d-flex flex-wrap align-items-start gap-3">`. A `flex-column`
 parent stacks its children vertically regardless of the element's display mode.
 
-`brackets` accepts `square` (the
-default), `round`, `angle`, or `none`. Use one row or one column for a vector.
+`brackets` accepts `square` (the default), `round`, `angle`, `bar`, `barbar`, or
+`none`. Use `bar` for single vertical bars as in determinant notation and
+`barbar` for double vertical bars as in norm notation. Use one row or one
+column for a vector.
 Every cell must explicitly set `formula-editor="true"` so the native parser
 uses the editor's submission format in every lifecycle phase.
 
