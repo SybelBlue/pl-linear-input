@@ -69,6 +69,13 @@ grids. Set `show-help-text="false"` to omit the help button.
 With multiple cells, the keyboard and help buttons stack vertically at the tail,
 with the keyboard above help. A single-cell grid keeps the buttons side by side.
 
+Use `latex-leader` and `latex-follower` to display math immediately before and
+after the bracketed matrix, inside the input border. Each optional attribute
+takes raw LaTeX without math delimiters. For example, `latex-leader="2"`
+and `latex-follower="\lambda"` display `2[matrix]λ`.
+These expressions appear in the question, submission, and correct-answer panels.
+Only the matrix cells contribute to the submitted answer and grading.
+
 For several inline matrices, use a wrapping row such as
 `<div class="d-flex flex-wrap align-items-start gap-3">`. A `flex-column`
 parent stacks its children vertically regardless of the element's display mode.
