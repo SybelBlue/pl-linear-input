@@ -30,6 +30,8 @@ def _configuration(
         optional_attribs=[
             "label",
             "suffix",
+            "latex-leader",
+            "latex-follower",
             "display",
             "show-help-text",
             "brackets",
@@ -306,6 +308,8 @@ def render(element_html: str, data: pl.QuestionData) -> str:
     accessible_label = pl.get_string_attrib(element, "aria-label")
     label = pl.get_string_attrib(element, "label", "")
     suffix = pl.get_string_attrib(element, "suffix", "")
+    latex_leader = pl.get_string_attrib(element, "latex-leader", "")
+    latex_follower = pl.get_string_attrib(element, "latex-follower", "")
     placeholder_stub = pl.get_string_attrib(
         element, "placeholder-stub", "a" if rows > 1 and columns > 1 else "v"
     )
@@ -362,6 +366,8 @@ def render(element_html: str, data: pl.QuestionData) -> str:
                 "show_suffix": bool(suffix),
                 "suffix": suffix,
                 "suffix_id": f"{control_id}-suffix",
+                "latex_leader": latex_leader if latex_leader.strip() else "",
+                "latex_follower": latex_follower if latex_follower.strip() else "",
                 "inline": inline,
                 "question": question,
                 "show_keyboard": show_keyboard,

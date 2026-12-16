@@ -144,6 +144,44 @@ def test_label_grid_suffix_and_help_share_one_control(panel: str) -> None:
         assert actions[-1].get("class") == "pl-symbolic-matrix-input-help-slot"
 
 
+@pytest.mark.parametrize("panel", ["question", "submission", "answer"])
+@pytest.mark.parametrize(
+    "attributes,leader,follower",
+    [
+        (r'latex-leader="2" latex-follower="\lambda"', "2", r"\lambda"),
+        ('latex-leader="0"', "0", None),
+        (r'latex-follower="\lambda"', None, r"\lambda"),
+        ('latex-leader="" latex-follower="  "', None, None),
+        (r'latex-leader="&lt;em&gt; \&amp;"', r"<em> \&", None),
+        ("", None, None),
+    ],
+)
+def test_latex_surrounds_the_matrix_inside_the_body(
+    panel: str, attributes: str, leader: str | None, follower: str | None
+) -> None:
+    source = SOURCE.replace(" label=", f" {attributes} label=", 1)
+    matrix.prepare(source, {})
+    rendered = lxml.html.fragment_fromstring(matrix.render(source, {"panel": panel}))
+    bracketed = rendered.find(
+        ".//span[@class='pl-symbolic-matrix-input-matrix brackets-square']"
+    )
+    assert bracketed is not None
+    body = bracketed.getparent()
+    assert "pl-symbolic-matrix-input-body" in body.get("class").split()
+    matrix_index = body.index(bracketed)
+    for name, value, siblings in (
+        ("leader", leader, list(body)[:matrix_index]),
+        ("follower", follower, list(body)[matrix_index + 1 :]),
+    ):
+        if value is None:
+            assert not siblings
+        else:
+            (affix,) = siblings
+            assert affix.get("class") == f"pl-symbolic-matrix-input-latex-{name}"
+            assert affix.text == rf"\({value}\)"
+            assert len(affix) == 0
+
+
 def test_inline_layout_can_complete_a_paragraph() -> None:
     rendered = matrix.render(SOURCE, {})
     paragraph = lxml.html.fromstring(f"<p>Before {rendered} after.</p>")

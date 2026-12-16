@@ -22,6 +22,8 @@
     },
     "label": { "type": "string" },
     "suffix": { "type": "string" },
+    "latex-leader": { "type": "string" },
+    "latex-follower": { "type": "string" },
     "grading-method": {
       "type": "string",
       "enum": [

@@ -15,6 +15,9 @@
       </span>
     {{/show_label}}
     <span class="pl-symbolic-matrix-input-body{{#question}} form-control{{/question}}">
+      {{#latex_leader}}
+        <span class="pl-symbolic-matrix-input-latex-leader">\({{latex_leader}}\)</span>
+      {{/latex_leader}}
       <span class="pl-symbolic-matrix-input-matrix brackets-{{brackets}}">
         <span class="pl-symbolic-matrix-input-bracket bracket-left" aria-hidden="true"></span>
         <span class="pl-symbolic-matrix-input-grid" style="grid-template-columns: {{grid_columns}}">
@@ -24,6 +27,9 @@
         </span>
         <span class="pl-symbolic-matrix-input-bracket bracket-right" aria-hidden="true"></span>
       </span>
+      {{#latex_follower}}
+        <span class="pl-symbolic-matrix-input-latex-follower">\({{latex_follower}}\)</span>
+      {{/latex_follower}}
     </span>
     {{#show_suffix}}
       <span
