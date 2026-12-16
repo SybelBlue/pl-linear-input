@@ -35,7 +35,7 @@ def _configuration(
             "display",
             "show-help-text",
             "brackets",
-            "placeholder-stub",
+            "placeholder",
             "grading-method",
         ],
     )
@@ -310,9 +310,8 @@ def render(element_html: str, data: pl.QuestionData) -> str:
     suffix = pl.get_string_attrib(element, "suffix", "")
     latex_leader = pl.get_string_attrib(element, "latex-leader", "")
     latex_follower = pl.get_string_attrib(element, "latex-follower", "")
-    placeholder_stub = pl.get_string_attrib(
-        element, "placeholder-stub", "a" if rows > 1 and columns > 1 else "v"
-    )
+    placeholder = pl.get_string_attrib(element, "placeholder", None)
+    default_placeholder_prefix = "a" if rows > 1 and columns > 1 else "v"
     show_help = pl.get_boolean_attrib(element, "show-help-text", True)
     question = data.get("panel", "question") == "question"
     inline = pl.get_string_attrib(element, "display", "inline") == "inline"
@@ -321,30 +320,35 @@ def render(element_html: str, data: pl.QuestionData) -> str:
     rendered_cells = []
     score_badge = _score_badge(cells, data)
     for index, cell in enumerate(cells):
-        row, column = divmod(index, columns)
+        row_index, column_index = divmod(index, columns)
+        row, column = row_index + 1, column_index + 1
         size = pl.get_integer_attrib(cell, "size", 14)
         cell.set("display", "inline")
         cell.set("size", str(size))
         cell.tag = "pl-symbolic-input"
         cell.set("show-score", "false")
-        if "placeholder" not in cell.attrib:
+        cell_placeholder = pl.get_string_attrib(cell, "placeholder", placeholder)
+        if cell_placeholder is None:
             indices = [
-                str(position + 1)
+                str(position)
                 for position, dimension in ((row, rows), (column, columns))
                 if dimension > 1
             ]
-            cell.set(
-                "placeholder",
-                placeholder_stub + " ".join(indices).translate(SUBSCRIPT_DIGITS),
+            cell_placeholder = default_placeholder_prefix + " ".join(indices).translate(
+                SUBSCRIPT_DIGITS
             )
+        else:
+            cell_placeholder = cell_placeholder.replace("[[row]]", str(row)).replace(
+                "[[col]]", str(column)
+            )
+        cell.set("placeholder", cell_placeholder)
         # The client moves this native popover button to the final help slot
         # after PrairieLearn finishes rendering the child controls.
         cell.set("show-help-text", str(show_help and index == len(cells) - 1).lower())
         if not cell.get("aria-label", "").strip():
             cell.set(
                 "aria-label",
-                f"{accessible_label}, row {row + 1} of {rows}, "
-                f"column {column + 1} of {columns}",
+                f"{accessible_label}, row {row} of {rows}, column {column} of {columns}",
             )
         rendered_cells.append(
             {

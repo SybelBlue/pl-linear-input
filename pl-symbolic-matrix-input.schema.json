@@ -33,9 +33,9 @@
       ],
       "default": "component"
     },
-    "placeholder-stub": {
+    "placeholder": {
       "type": "string",
-      "description": "Base text for cell placeholders; defaults to a when both dimensions exceed 1, and v otherwise."
+      "description": "Default cell placeholder template. [[row]] and [[col]] expand to 1-based coordinates. A cell's placeholder overrides this value."
     },
     "display": {
       "type": "string",

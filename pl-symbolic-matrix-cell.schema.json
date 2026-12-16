@@ -19,7 +19,10 @@
     "correct-answer": {
       "type": "string"
     },
-    "placeholder": { "type": "string" },
+    "placeholder": {
+      "type": "string",
+      "description": "Cell placeholder template that overrides the matrix placeholder. [[row]] and [[col]] expand to 1-based coordinates."
+    },
     "size": {
       "type": "integer",
       "minimum": 1
