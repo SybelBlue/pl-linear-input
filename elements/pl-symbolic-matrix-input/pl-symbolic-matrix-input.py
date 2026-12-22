@@ -30,7 +30,6 @@ PLACEHOLDER_DEFAULT: str | None = None
 SHOW_HELP_TEXT_DEFAULT = True
 DISPLAY_DEFAULT = "inline"
 BRACKETS_DEFAULT = "square"
-GRADING_METHOD_DEFAULT = "component"
 
 
 class _ScalarOperation(Enum):
@@ -40,6 +39,16 @@ class _ScalarOperation(Enum):
     @property
     def identity(self) -> str:
         return "0" if self is _ScalarOperation.ADD else "1"
+
+
+class _GradingMethod(Enum):
+    COMPONENT = "component"
+    EXACT = "exact"
+    TOTAL = "total"
+    COLINEAR = "colinear"
+
+
+GRADING_METHOD_DEFAULT = _GradingMethod.COMPONENT
 
 
 @dataclass(frozen=True, slots=True)
@@ -150,13 +159,12 @@ class _Config:
         }:
             raise ValueError("display must be inline or block.")
         pl.get_boolean_attrib(element, "show-help-text", SHOW_HELP_TEXT_DEFAULT)
-        grading_method = pl.get_string_attrib(
-            element, "grading-method", GRADING_METHOD_DEFAULT
-        )
-        if grading_method not in {"component", "exact", "total", "colinear"}:
-            raise ValueError(
-                "grading-method must be component, exact, total, or colinear."
+        try:
+            grading_method = pl.get_enum_attrib(
+                element, "grading-method", _GradingMethod, GRADING_METHOD_DEFAULT
             )
+        except ValueError as exc:
+            raise ValueError(f"Invalid grading-method: {exc}") from exc
 
         children = [child for child in element if isinstance(child.tag, str)]
         if any(
@@ -180,7 +188,7 @@ class _Config:
             scalars[scalar.position] = scalar
         if len(cells) != rows * columns:
             raise ValueError("Supply exactly rows * columns symbolic input cells.")
-        if grading_method != "component" and any(
+        if grading_method is not _GradingMethod.COMPONENT and any(
             cell.element.tag != "pl-symbolic-matrix-cell" for cell in cells
         ):
             raise ValueError(
@@ -250,9 +258,9 @@ class _Config:
         return pl.get_string_attrib(self.element, "brackets", BRACKETS_DEFAULT)
 
     @property
-    def grading_method(self) -> str:
-        return pl.get_string_attrib(
-            self.element, "grading-method", GRADING_METHOD_DEFAULT
+    def grading_method(self) -> _GradingMethod:
+        return pl.get_enum_attrib(
+            self.element, "grading-method", _GradingMethod, GRADING_METHOD_DEFAULT
         )
 
 
@@ -307,20 +315,20 @@ def prepare(element_html: str, data: pl.QuestionData) -> None:
     fields = config.fields
     _native_cells("prepare", fields, data)
     method = config.grading_method
-    if method != "component":
+    if method is not _GradingMethod.COMPONENT:
         for cell in fields:
             name = cell.name
             if name not in data["correct_answers"]:
                 raise ValueError(
-                    f"{method} grading requires a correct answer for {name}."
+                    f"{method.value} grading requires a correct answer for {name}."
                 )
             if (
-                method in {"total", "colinear"}
-                and (config.scalars or method == "colinear")
+                method in {_GradingMethod.TOTAL, _GradingMethod.COLINEAR}
+                and (config.scalars or method is _GradingMethod.COLINEAR)
                 and _expression(cell.element, data["correct_answers"][name]) is None
             ):
                 raise ValueError(
-                    f"{method} grading requires finite scalar expressions."
+                    f"{method.value} grading requires finite scalar expressions."
                 )
 
 
@@ -391,13 +399,13 @@ def _result_correct(
     cells: Sequence[_CellConfig],
     scalars: Mapping[str, _CellConfig],
     data: pl.QuestionData,
-    method: str,
+    method: _GradingMethod,
 ) -> bool:
     correct = _effective_vector(cells, scalars, data["correct_answers"])
     submitted = _effective_vector(cells, scalars, data["submitted_answers"])
     if correct is None or submitted is None:
         return False
-    if method == "total":
+    if method is _GradingMethod.TOTAL:
         return all(
             eq(reference, response) for reference, response in zip(correct, submitted)
         )
@@ -424,7 +432,7 @@ def grade(element_html: str, data: pl.QuestionData) -> None:
     fields = config.fields
     _native_cells("grade", fields, data)
     method = config.grading_method
-    if method == "component":
+    if method is _GradingMethod.COMPONENT:
         return
     names = [field.name for field in fields]
     has_format_error = any(name in data["format_errors"] for name in names)
@@ -433,7 +441,8 @@ def grade(element_html: str, data: pl.QuestionData) -> None:
         and not has_format_error
     )
     if (
-        method == "colinear" or (method == "total" and config.scalars)
+        method is _GradingMethod.COLINEAR
+        or (method is _GradingMethod.TOTAL and config.scalars)
     ) and not has_format_error:
         with SignalTimeout(3) as timeout:
             correct = _result_correct(config.cells, config.scalars, data, method)
@@ -450,11 +459,12 @@ def test(element_html: str, data: pl.ElementTestData) -> None:
     fields = config.fields
     _native_cells("test", fields, data)
     method = config.grading_method
-    if method == "component":
+    if method is _GradingMethod.COMPONENT:
         return
-    if (method == "colinear" or (method == "total" and config.scalars)) and data[
-        "test_type"
-    ] == "incorrect":
+    if (
+        method is _GradingMethod.COLINEAR
+        or (method is _GradingMethod.TOTAL and config.scalars)
+    ) and data["test_type"] == "incorrect":
         reference = _effective_vector(
             config.cells, config.scalars, data["correct_answers"]
         )
