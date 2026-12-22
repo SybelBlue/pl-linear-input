@@ -199,11 +199,14 @@ class _Config:
         ):
             raise ValueError("Put instructions outside pl-symbolic-matrix-input.")
 
-        names: set[str] = set()
-        for field in fields:
+        names: dict[str, int] = {}
+        for index, field in enumerate(fields):
             if field.name in names:
-                raise ValueError("Each field needs a distinct, nonempty answers-name.")
-            names.add(field.name)
+                raise ValueError(
+                    f'Duplicate answers-name "{field.name}" at child index {index}; '
+                    f"first used at child index {names[field.name]}."
+                )
+            names[field.name] = index
         return cls(element, rows, columns, tuple(cells), MappingProxyType(scalars))
 
     @property

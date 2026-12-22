@@ -190,7 +190,7 @@ def test_scalar_fields_render_beside_brackets_and_keep_native_configuration(
         ('operation="divide"', "operation"),
         ('operation=""', "operation"),
         ('operation="ADD"', "operation"),
-        ('answers-name="a0"', "distinct"),
+        ('answers-name="a0"', 'answers-name "a0" at child index 4'),
         ('formula-editor="false"', "formula-editor"),
     ],
 )
@@ -216,6 +216,15 @@ def test_scalar_configuration_errors(extra: str, match: str) -> None:
         source = source.replace(old, extra, 1)
     with pytest.raises(ValueError, match=match):
         matrix.prepare(source, {})
+
+
+def test_duplicate_answers_name_identifies_both_child_indices() -> None:
+    source = SOURCE.replace('answers-name="a1"', 'answers-name="a0"')
+    with pytest.raises(ValueError) as error:
+        matrix.prepare(source, {})
+    assert str(error.value) == (
+        'Duplicate answers-name "a0" at child index 1; first used at child index 0.'
+    )
 
 
 def test_scalar_operation_is_required() -> None:
@@ -343,7 +352,11 @@ def test_dimensions_and_brackets(rows: int, columns: int, brackets: str) -> None
             "placeholder-stub",
         ),
         ('aria-label="Matrix A"', 'aria-label="A" show-help-text="bad"', "boolean"),
-        ('answers-name="a0"', 'answers-name="a1"', "distinct"),
+        (
+            'answers-name="a0"',
+            'answers-name="a1"',
+            'answers-name "a1" at child index 1',
+        ),
         ('formula-editor="true"', 'formula-editor="false"', "formula-editor"),
         ('size="18"', 'size="0"', "size"),
         ('weight="2"', 'weight="2" label="x"', "label"),
