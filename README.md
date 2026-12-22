@@ -1,155 +1,81 @@
-# pl-symbolic-matrix-input
+# pl-linear-input
 
-## Install in a PrairieLearn course
+A PrairieLearn element for editable linear combinations of symbolic vectors and matrices. It uses PrairieLearn's native symbolic formula editors for every scalar, component, and symbolic expression.
 
-The `release` branch contains the element directory contents. In a course
-using `pl-vendor` 0.7.1 or newer, run the following after adding `pl-vendor`
-to the uv development dependencies.
+## Install
 
-```sh
-uv run --locked pl-vendor add pl-symbolic-matrix-input https://github.com/SybelBlue/pl-symbolic-matrix-input.git elements/pl-symbolic-matrix-input --branch release
-uv run --locked pl-vendor check installed pl-symbolic-matrix-input
-```
-
-Install [plutil](https://github.com/SybelBlue/plutil) at
-`serverFilesCourse/plutil` before using the element. The demo course pins
-the tested revision in `plvendor.lock`.
+The `release` branch contains the element and Python helper. In a course using `pl-vendor` 0.7.1 or newer:
 
 ```sh
-uv run --locked pl-vendor add plutil https://github.com/SybelBlue/plutil.git serverFilesCourse/plutil --branch release
+uv run --locked pl-vendor add pl-linear-input https://github.com/SybelBlue/pl-linear-input.git elements/pl-linear-input --branch release
+uv run --locked pl-vendor check installed pl-linear-input
 ```
 
-## Usage
+Install [plutil](https://github.com/SybelBlue/plutil) at `serverFilesCourse/plutil` as well. To use the Python helper, vendor `serverFilesCourse/pl_linear_input` from the same release branch into `vendor/pl_linear_input`.
 
-A fixed rectangular grid of native symbolic formula editors. List the
-`pl-symbolic-matrix-cell` children in row order. Each child keeps its own answer name,
-symbolic variables, answer key, weight, parsing, grading, and feedback. Course
-graders can continue to accept alternative vectors or matrices across entries.
+The previous `pl-symbolic-matrix-input` API is available from the `v0.1.0` release tag:
+
+```sh
+uv run --locked pl-vendor add pl-symbolic-matrix-input https://github.com/SybelBlue/pl-linear-input.git elements/pl-symbolic-matrix-input --version "==0.1.0"
+```
+
+## Authoring
+
+A direct vector or matrix is one implicit summand. Component mode (the default) generates a formula editor for each entry, while exposing one grouped answer name:
 
 ```html
-<pl-symbolic-matrix-input aria-label="Matrix A" columns="2" label="\(A=\)" rows="2">
-  <pl-symbolic-matrix-cell
-    answers-name="a11"
-    formula-editor="true"
-    size="18"
-    variables="x"
-  ></pl-symbolic-matrix-cell>
-  <pl-symbolic-matrix-cell
-    answers-name="a12"
-    formula-editor="true"
-    size="18"
-    variables="x"
-  ></pl-symbolic-matrix-cell>
-  <pl-symbolic-matrix-cell
-    answers-name="a21"
-    formula-editor="true"
-    size="18"
-    variables="x"
-  ></pl-symbolic-matrix-cell>
-  <pl-symbolic-matrix-cell
-    answers-name="a22"
-    formula-editor="true"
-    size="18"
-    variables="x"
-  ></pl-symbolic-matrix-cell>
-</pl-symbolic-matrix-input>
+<pl-linear-input aria-label="Matrix A" grading-method="component">
+  <pl-matrix answers-name="A" rows="2" columns="2" variables="t"></pl-matrix>
+</pl-linear-input>
 ```
 
-`rows`, `columns`, and a plain-language `aria-label` are required. `label` is
-optional text, with inline MathJax supported. `suffix` adds text or inline math
-after the grid. Like `pl-symbolic-input`, `display="inline"` is the default;
-it keeps the control compact so it can flow within a paragraph. Set
-`display="block"` to stretch the control across the available width on its own
-line, sharing that space among the grid columns. The question panel
-uses one input group with a leading label, the matrix, a suffix, one shared
-keyboard button, and a final native symbolic help button. The keyboard edits
-the most recently focused cell, or the first cell before any is focused.
-Cell keyboard buttons are hidden, and the shared button is omitted for read-only
-grids. Set `show-help-text="false"` to omit the help button.
-With multiple cells, the keyboard and help buttons stack vertically at the tail,
-with the keyboard above help. A single-cell grid keeps the buttons side by side.
+For multiple terms, add one or more `<pl-summand>` children. Each summand contains an optional `<pl-scalar>`, exactly one `<pl-vector>` or `<pl-matrix>`, then an optional second `<pl-scalar>`. Child order sets prefix and suffix. Both scalars multiply the operand, and summands add. A summand cannot contain only a scalar.
 
-Use `latex-leader` and `latex-follower` to display math immediately before and
-after the bracketed matrix, inside the input border. Each optional attribute
-takes raw LaTeX without math delimiters. For example, `latex-leader="2"`
-and `latex-follower="\lambda"` display `2[matrix]λ`.
-These expressions appear in the question, submission, and correct-answer panels.
-Only the matrix cells contribute to the submitted answer and grading.
+```html
+<pl-linear-input aria-label="Position vector" grading-method="total">
+  <pl-summand>
+    <pl-scalar answers-name="t" variables="t"></pl-scalar>
+    <pl-vector answers-name="direction" length="3"></pl-vector>
+  </pl-summand>
+  <pl-summand>
+    <pl-vector answers-name="point" length="3" mode="expression" variables="P"></pl-vector>
+  </pl-summand>
+</pl-linear-input>
+```
 
-For several inline matrices, use a wrapping row such as
-`<div class="d-flex flex-wrap align-items-start gap-3">`. A `flex-column`
-parent stacks its children vertically regardless of the element's display mode.
+`pl-vector` requires `length` and accepts `orientation="row"` (default `column`). `pl-matrix` requires `rows` and `columns`. Every operand in one input must have the same kind and shape. Each scalar and operand has a distinct `answers-name`. `formula-editor="true"` is automatic. Scalars start at `1` unless `initial-value` is set.
 
-`brackets` accepts `square` (the default), `round`, `angle`, `bar`, `barbar`, or
-`none`. Use `bar` for single vertical bars as in determinant notation and
-`barbar` for double vertical bars as in norm notation. Use one row or one
-column for a vector.
-Every cell must explicitly set `formula-editor="true"` so the native parser
-uses the editor's submission format in every lifecycle phase.
+`mode="expression"` uses one symbolic editor for an entire vector or matrix expression such as `P+t*Q`. The operand's `variables` lists symbols accepted by PrairieLearn. `basis-variables` identifies the vector or matrix symbols when scalar coefficients also appear, for example `variables="P,Q,t" basis-variables="P,Q"`. If omitted, all variables are basis symbols. Expressions must be linear in these symbols and cannot have a scalar offset. Matching symbols across summands share independent coordinates during grading.
 
-In inline mode, each cell's `size` sets a minimum width in character units
-(default 14, at least 10rem); cells in the same column fill the widest cell's
-column. In block mode, cells expand to share the available width, retaining
-that minimum. Cells in the same row share the height of the tallest input.
-Submitted and correct answers size each value and matrix column to their contents,
-even when the editable control uses block mode.
-A grid that does not fit scrolls horizontally inside the control without
-changing the row order.
-Default placeholders use space-separated Unicode row and column subscripts,
-such as `a₁ ₁` and `a₂ ₃` when both dimensions exceed 1.
-Dimensions of size 1 are omitted: row and column
-vectors use `v₁`, `v₂`, and so on; a single cell uses `v`.
+The element accepts `grading-method="component|exact|total|colinear"`. `component` (default) averages native component grades within each operand, then applies its `weight` alongside scalar weights. `exact` requires every field to match. `total` compares the summed result entry by entry. `colinear` compares the result as a nonzero scalar multiple of the reference, with a correct zero result handled separately. Missing values, format errors, nonfinite values, and nonlinear symbolic operands do not receive full credit.
 
-Set `placeholder` on the grid to supply a template for all cells. A cell's own
-`placeholder` overrides the grid's template, and `placeholder=""` clears it for
-that cell. Both attributes replace `[[row]]` and `[[col]]` with 1-based
-coordinates. All other text passes through literally, including LaTeX braces.
-Use `\(` and `\)` around math in the formula editor's placeholder. For example,
-`placeholder="\(\alpha_{[[row]],[[col]]}\)"` displays an alpha with subscript
-`2,3` at row 2, column 3. To migrate from `placeholder-stub="n"`, use
-`placeholder="\(n_{[[row]]}\)"` for a column vector,
-`placeholder="\(n_{[[col]]}\)"` for a row vector, or
-`placeholder="\(n_{[[row]],[[col]]}\)"` for a matrix.
+The optional root attributes `label`, `suffix`, `latex-leader`, `latex-follower`, `brackets`, `display`, `placeholder`, and `show-help-text` control the shared display. One keyboard and one symbolic help control serve all editors. Each component receives an accessible row and column label.
 
-The element supplies an accessible row/column name unless a child has its own
-`aria-label`. The final cell supplies the native help popover; the element's
-client script moves that button outside the brackets, to the end of the whole
-input group after any suffix, while preserving its native popover content.
-Put mathematical labels on the grid rather than its children. The grid appears
-in question, submission, and correct-answer panels with native cell feedback.
+## Python answer helpers
 
-The element composes PrairieLearn's native symbolic controls.
+`pl_linear_input` stores component answers as version 1 `symbolic_matrix` JSON under the operand's public answer name. The element generates private native cell names when it prepares the question and collects parsed cells into the same grouped representation. Scalar and expression operands use PrairieLearn's ordinary SymPy JSON values.
 
-## Grading
+```python
+import sympy as sp
+from pl_linear_input import set_vector_answer, set_matrix_answer
 
-Set `grading-method` on the matrix:
 
-| Method                | Behavior                                                                                                                                        |
-| --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
-| `component` (default) | Native symbolic equivalence for each cell; partial credit follows the cell weights.                                                             |
-| `total`               | Full credit only when every cell is correct; otherwise zero.                                                                                    |
-| `colinear`            | Full credit for a common nonzero scalar multiple of the entire vector or matrix; otherwise zero. Entries are compared in their fixed positions. |
+def generate(data):
+    set_vector_answer(data, "direction", [2, -1, 3])
+    set_matrix_answer(data, "A", [[sp.Symbol("t"), 2], [0, 1]])
+```
 
-The matrix shows one weighted score badge at the end of the flow in question
-and submission panels. Individual cell score badges are always hidden. The
-correct-answer panel and an ungraded matrix show no score badge.
+The helpers also write escaped `data["params"][name]["attrs"]` for question templates:
 
-Managed cells delegate preparation, parsing, grading, and test generation to
-PrairieLearn's native symbolic input. The matrix applies `total` or `colinear`
-grading after those native cell grades are complete, retaining their weights.
-For `colinear`, zero submissions do not match nonzero references; an exactly
-correct zero matrix remains valid. Nonfinite entries are rejected.
+```html
+{{! htmlmustache-disable customTagSchema }}
+<pl-linear-input aria-label="Matrix A">
+  <pl-matrix {{{params.A.attrs}}}></pl-matrix>
+</pl-linear-input>
+```
 
-Existing `pl-symbolic-input` children remain supported for `component` grading.
-Use `pl-symbolic-matrix-cell` for `total` and `colinear` so later native traversal
-cannot overwrite the matrix's combined grade. Canonical answers and parsed
-submissions retain the cells' individual answer names in all three modes.
+`get_vector_answer` and `get_matrix_answer` decode grouped submitted or correct answers to SymPy matrices. They return `None` for a missing answer or a format error. Both accept `output="numpy"`, `"list"`, or `"json"`. `matrix_to_json` and `json_to_matrix` provide direct serialization.
 
 ## Develop and test
 
-The `main` branch is a PrairieLearn development course. With Python 3.13,
-uv, Node.js 24, pnpm 11, and Make installed, run `make deps` and `make check`.
-The Demo Gallery assessment contains example questions.
-Use `make release-dry-run` to inspect the files mapped into a release.
-
-The first version imports the element from Calculus III commit `20a98db76105a05031c919c86a82c7028e76799e`.
+With Python 3.13, uv, Node.js 24, pnpm 11, and Make installed, run `make deps` and `make check`. The Demo Gallery assessment contains example questions.

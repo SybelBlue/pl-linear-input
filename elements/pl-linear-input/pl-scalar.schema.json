@@ -1,0 +1,11 @@
+{
+  "$schema": "http://json-schema.org/draft-06/schema#",
+  "type": "object",
+  "required": ["answers-name"],
+  "additionalProperties": true,
+  "properties": {
+    "answers-name": {"type": "string", "pattern": "\\S"},
+    "variables": {"type": "string"},
+    "weight": {"type": "integer", "minimum": 0}
+  }
+}

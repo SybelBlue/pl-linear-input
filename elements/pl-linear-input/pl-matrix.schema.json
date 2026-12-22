@@ -1,0 +1,15 @@
+{
+  "$schema": "http://json-schema.org/draft-06/schema#",
+  "type": "object",
+  "required": ["answers-name", "rows", "columns"],
+  "additionalProperties": true,
+  "properties": {
+    "answers-name": {"type": "string", "pattern": "\\S"},
+    "rows": {"type": "integer", "minimum": 1},
+    "columns": {"type": "integer", "minimum": 1},
+    "mode": {"type": "string", "enum": ["components", "expression"], "default": "components"},
+    "variables": {"type": "string"},
+    "basis-variables": {"type": "string"},
+    "weight": {"type": "integer", "minimum": 0}
+  }
+}

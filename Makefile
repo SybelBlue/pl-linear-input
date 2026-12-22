@@ -13,11 +13,11 @@ deps-install:
 	pnpm install --frozen-lockfile
 
 check: vendor-verify test test-e2e validate
-	$(UV_RUN) ruff format --check elements questions scripts
+	$(UV_RUN) ruff format --check elements questions scripts serverFilesCourse/pl_linear_input serverFilesCourse/tests
 	$(UV_RUN) pyright
 
 test:
-	$(UV_RUN) pytest elements
+	$(UV_RUN) pytest elements serverFilesCourse/tests
 
 test-e2e:
 	$(UV_RUN) pl-e2e-test run --question-path questions --seed-count 2 $(if $(PRAIRIELEARN_PATH),--prairielearn-path "$(PRAIRIELEARN_PATH)")

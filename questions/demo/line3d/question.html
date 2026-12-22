@@ -1,0 +1,12 @@
+<pl-question-panel>
+  <p>Let \(P\) be a point in space. The line through \(P\) with direction \(\mathbf d=(2,-1,3)\) has parameter \(t\). Enter its position vector as \(t\mathbf d+P\).</p>
+</pl-question-panel>
+<pl-linear-input aria-label="Position vector" grading-method="total" label="\(\mathbf r(t)=\)">
+  <pl-summand>
+    <pl-scalar answers-name="parameter" variables="t"></pl-scalar>
+    <pl-vector answers-name="direction" length="3"></pl-vector>
+  </pl-summand>
+  <pl-summand>
+    <pl-vector answers-name="offset" length="3" mode="expression" variables="P"></pl-vector>
+  </pl-summand>
+</pl-linear-input>

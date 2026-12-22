@@ -1,0 +1,18 @@
+{
+  "$schema": "http://json-schema.org/draft-06/schema#",
+  "type": "object",
+  "required": ["aria-label"],
+  "additionalProperties": false,
+  "properties": {
+    "aria-label": {"type": "string", "pattern": "\\S"},
+    "label": {"type": "string"},
+    "suffix": {"type": "string"},
+    "latex-leader": {"type": "string"},
+    "latex-follower": {"type": "string"},
+    "grading-method": {"type": "string", "enum": ["component", "exact", "total", "colinear"], "default": "component"},
+    "placeholder": {"type": "string"},
+    "display": {"type": "string", "enum": ["inline", "block"], "default": "inline"},
+    "show-help-text": {"type": "boolean", "default": true},
+    "brackets": {"type": "string", "enum": ["square", "round", "angle", "bar", "barbar", "none"], "default": "square"}
+  }
+}

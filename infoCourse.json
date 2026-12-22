@@ -1,6 +1,6 @@
 {
-  "name": "pl-symbolic-matrix-input",
-  "title": "Demo course for pl-symbolic-matrix-input",
+  "name": "pl-linear-input",
+  "title": "Demo course for pl-linear-input",
   "assessmentSets": [
     {
       "abbreviation": "D",
@@ -13,7 +13,7 @@
     {
       "name": "Element demo",
       "color": "blue3",
-      "description": "Examples of pl-symbolic-matrix-input"
+      "description": "Examples of pl-linear-input"
     }
   ],
   "timezone": "America/Los_Angeles"
