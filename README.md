@@ -1,0 +1,155 @@
+# pl-symbolic-matrix-input
+
+## Install in a PrairieLearn course
+
+The `release` branch contains the element directory contents. In a course
+using `pl-vendor` 0.7.1 or newer, run the following after adding `pl-vendor`
+to the uv development dependencies.
+
+```sh
+uv run --locked pl-vendor add pl-symbolic-matrix-input https://github.com/SybelBlue/pl-symbolic-matrix-input.git elements/pl-symbolic-matrix-input --branch release
+uv run --locked pl-vendor check installed pl-symbolic-matrix-input
+```
+
+Install [plutil](https://github.com/SybelBlue/plutil) at
+`serverFilesCourse/plutil` before using the element. The demo course pins
+the tested revision in `plvendor.lock`.
+
+```sh
+uv run --locked pl-vendor add plutil https://github.com/SybelBlue/plutil.git serverFilesCourse/plutil --branch release
+```
+
+## Usage
+
+A fixed rectangular grid of native symbolic formula editors. List the
+`pl-symbolic-matrix-cell` children in row order. Each child keeps its own answer name,
+symbolic variables, answer key, weight, parsing, grading, and feedback. Course
+graders can continue to accept alternative vectors or matrices across entries.
+
+```html
+<pl-symbolic-matrix-input aria-label="Matrix A" columns="2" label="\(A=\)" rows="2">
+  <pl-symbolic-matrix-cell
+    answers-name="a11"
+    formula-editor="true"
+    size="18"
+    variables="x"
+  ></pl-symbolic-matrix-cell>
+  <pl-symbolic-matrix-cell
+    answers-name="a12"
+    formula-editor="true"
+    size="18"
+    variables="x"
+  ></pl-symbolic-matrix-cell>
+  <pl-symbolic-matrix-cell
+    answers-name="a21"
+    formula-editor="true"
+    size="18"
+    variables="x"
+  ></pl-symbolic-matrix-cell>
+  <pl-symbolic-matrix-cell
+    answers-name="a22"
+    formula-editor="true"
+    size="18"
+    variables="x"
+  ></pl-symbolic-matrix-cell>
+</pl-symbolic-matrix-input>
+```
+
+`rows`, `columns`, and a plain-language `aria-label` are required. `label` is
+optional text, with inline MathJax supported. `suffix` adds text or inline math
+after the grid. Like `pl-symbolic-input`, `display="inline"` is the default;
+it keeps the control compact so it can flow within a paragraph. Set
+`display="block"` to stretch the control across the available width on its own
+line, sharing that space among the grid columns. The question panel
+uses one input group with a leading label, the matrix, a suffix, one shared
+keyboard button, and a final native symbolic help button. The keyboard edits
+the most recently focused cell, or the first cell before any is focused.
+Cell keyboard buttons are hidden, and the shared button is omitted for read-only
+grids. Set `show-help-text="false"` to omit the help button.
+With multiple cells, the keyboard and help buttons stack vertically at the tail,
+with the keyboard above help. A single-cell grid keeps the buttons side by side.
+
+Use `latex-leader` and `latex-follower` to display math immediately before and
+after the bracketed matrix, inside the input border. Each optional attribute
+takes raw LaTeX without math delimiters. For example, `latex-leader="2"`
+and `latex-follower="\lambda"` display `2[matrix]λ`.
+These expressions appear in the question, submission, and correct-answer panels.
+Only the matrix cells contribute to the submitted answer and grading.
+
+For several inline matrices, use a wrapping row such as
+`<div class="d-flex flex-wrap align-items-start gap-3">`. A `flex-column`
+parent stacks its children vertically regardless of the element's display mode.
+
+`brackets` accepts `square` (the default), `round`, `angle`, `bar`, `barbar`, or
+`none`. Use `bar` for single vertical bars as in determinant notation and
+`barbar` for double vertical bars as in norm notation. Use one row or one
+column for a vector.
+Every cell must explicitly set `formula-editor="true"` so the native parser
+uses the editor's submission format in every lifecycle phase.
+
+In inline mode, each cell's `size` sets a minimum width in character units
+(default 14, at least 10rem); cells in the same column fill the widest cell's
+column. In block mode, cells expand to share the available width, retaining
+that minimum. Cells in the same row share the height of the tallest input.
+Submitted and correct answers size each value and matrix column to their contents,
+even when the editable control uses block mode.
+A grid that does not fit scrolls horizontally inside the control without
+changing the row order.
+Default placeholders use space-separated Unicode row and column subscripts,
+such as `a₁ ₁` and `a₂ ₃` when both dimensions exceed 1.
+Dimensions of size 1 are omitted: row and column
+vectors use `v₁`, `v₂`, and so on; a single cell uses `v`.
+
+Set `placeholder` on the grid to supply a template for all cells. A cell's own
+`placeholder` overrides the grid's template, and `placeholder=""` clears it for
+that cell. Both attributes replace `[[row]]` and `[[col]]` with 1-based
+coordinates. All other text passes through literally, including LaTeX braces.
+Use `\(` and `\)` around math in the formula editor's placeholder. For example,
+`placeholder="\(\alpha_{[[row]],[[col]]}\)"` displays an alpha with subscript
+`2,3` at row 2, column 3. To migrate from `placeholder-stub="n"`, use
+`placeholder="\(n_{[[row]]}\)"` for a column vector,
+`placeholder="\(n_{[[col]]}\)"` for a row vector, or
+`placeholder="\(n_{[[row]],[[col]]}\)"` for a matrix.
+
+The element supplies an accessible row/column name unless a child has its own
+`aria-label`. The final cell supplies the native help popover; the element's
+client script moves that button outside the brackets, to the end of the whole
+input group after any suffix, while preserving its native popover content.
+Put mathematical labels on the grid rather than its children. The grid appears
+in question, submission, and correct-answer panels with native cell feedback.
+
+The element composes PrairieLearn's native symbolic controls.
+
+## Grading
+
+Set `grading-method` on the matrix:
+
+| Method                | Behavior                                                                                                                                        |
+| --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| `component` (default) | Native symbolic equivalence for each cell; partial credit follows the cell weights.                                                             |
+| `total`               | Full credit only when every cell is correct; otherwise zero.                                                                                    |
+| `colinear`            | Full credit for a common nonzero scalar multiple of the entire vector or matrix; otherwise zero. Entries are compared in their fixed positions. |
+
+The matrix shows one weighted score badge at the end of the flow in question
+and submission panels. Individual cell score badges are always hidden. The
+correct-answer panel and an ungraded matrix show no score badge.
+
+Managed cells delegate preparation, parsing, grading, and test generation to
+PrairieLearn's native symbolic input. The matrix applies `total` or `colinear`
+grading after those native cell grades are complete, retaining their weights.
+For `colinear`, zero submissions do not match nonzero references; an exactly
+correct zero matrix remains valid. Nonfinite entries are rejected.
+
+Existing `pl-symbolic-input` children remain supported for `component` grading.
+Use `pl-symbolic-matrix-cell` for `total` and `colinear` so later native traversal
+cannot overwrite the matrix's combined grade. Canonical answers and parsed
+submissions retain the cells' individual answer names in all three modes.
+
+## Develop and test
+
+The `main` branch is a PrairieLearn development course. With Python 3.13,
+uv, Node.js 24, pnpm 11, and Make installed, run `make deps` and `make check`.
+The Demo Gallery assessment contains example questions.
+Use `make release-dry-run` to inspect the files mapped into a release.
+
+The first version imports the element from Calculus III commit `20a98db76105a05031c919c86a82c7028e76799e`.
