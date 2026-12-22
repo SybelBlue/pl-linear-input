@@ -76,7 +76,8 @@ graders can continue to accept alternative vectors or matrices across entries.
 a one- or two-dimensional NumPy array. A one-dimensional sequence becomes a
 column vector; pass `vector_orientation="row"` for a row vector. It writes one
 native symbolic answer per cell and places only shape and input metadata in
-`data["params"]`:
+`data["params"]`. It also provides escaped attribute strings for compact
+question templates:
 
 ```python
 import sympy as sp
@@ -91,12 +92,21 @@ def generate(data):
 Use the generated cells in row order in `question.html`:
 
 ```html
-<pl-symbolic-matrix-input aria-label="Matrix A" rows="{{params.A.rows}}" columns="{{params.A.columns}}">
+<pl-symbolic-matrix-input aria-label="Matrix A" {{{params.A.attrs}}}>
   {{#params.A.cells}}
-  <pl-symbolic-matrix-cell answers-name="{{answers_name}}" formula-editor="true"{{#variables}} variables="{{variables}}"{{/variables}}{{#custom_functions}} custom-functions="{{custom_functions}}"{{/custom_functions}} allow-complex="{{allow_complex}}"></pl-symbolic-matrix-cell>
+  <pl-symbolic-matrix-cell {{{attrs}}}></pl-symbolic-matrix-cell>
   {{/params.A.cells}}
 </pl-symbolic-matrix-input>
 ```
+
+The `attrs` strings include the dimensions or native symbolic cell settings,
+respectively. Use triple braces to insert them as attributes; their values are
+already HTML-escaped. Keep `aria-label` and `grading-method` on the matrix
+element so each question can choose them explicitly. The original `rows`,
+`columns`, and per-cell metadata remain available for custom templates.
+HTMLMustache's static schema check cannot see required attributes supplied by
+triple braces. Add `{{! htmlmustache-disable customTagSchema }}` to a question
+using this compact form; PrairieLearn still validates the rendered element.
 
 For custom grading, `get_matrix_answer(data, "A")` reconstructs the parsed
 submission as a SymPy matrix. It returns `None` if any cell is missing or has

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Sequence
+from html import escape
 from typing import Any, Literal, TypeGuard
 
 import numpy as np
@@ -11,6 +12,12 @@ import prairielearn as pl
 import sympy as sp
 
 type MatrixOutput = sp.MatrixBase | np.ndarray | list[list[sp.Expr]]
+
+
+def _html_attrs(attributes: Sequence[tuple[str, str]]) -> str:
+    return " ".join(
+        f'{name}="{escape(value, quote=True)}"' for name, value in attributes
+    )
 
 
 def _is_sequence(value: object) -> TypeGuard[Sequence[Any]]:
@@ -74,7 +81,8 @@ def set_matrix_answer(
 
     A one-dimensional sequence becomes a column vector unless ``vector_orientation``
     is ``"row"``. Two-dimensional inputs retain their shape. Question templates
-    should iterate over ``params[name].cells`` in row-major order.
+    should iterate over ``params[name].cells`` in row-major order. The ``attrs``
+    values are HTML-escaped attribute lists for triple-Mustache insertion.
     """
     if (
         not isinstance(name, str)
@@ -101,22 +109,40 @@ def set_matrix_answer(
                 raise ValueError(f"Correct answers already contain {cell_name!r}.")
             answer = pl.sympy_to_json(expression, allow_complex=True)
             encoded[cell_name] = answer
+            variables = ",".join(sorted(answer["_variables"]))
+            custom_functions = ",".join(sorted(answer.get("_custom_functions", [])))
+            allow_complex = (
+                "true"
+                if expression.has(sp.I) or expression.is_real is False
+                else "false"
+            )
+            attributes = [
+                ("answers-name", cell_name),
+                ("formula-editor", "true"),
+            ]
+            if variables:
+                attributes.append(("variables", variables))
+            if custom_functions:
+                attributes.append(("custom-functions", custom_functions))
+            attributes.append(("allow-complex", allow_complex))
             cells.append(
                 {
                     "answers_name": cell_name,
-                    "variables": ",".join(sorted(answer["_variables"])),
-                    "custom_functions": ",".join(
-                        sorted(answer.get("_custom_functions", []))
-                    ),
-                    "allow_complex": (
-                        "true"
-                        if expression.has(sp.I) or expression.is_real is False
-                        else "false"
-                    ),
+                    "variables": variables,
+                    "custom_functions": custom_functions,
+                    "allow_complex": allow_complex,
+                    "attrs": _html_attrs(attributes),
                 }
             )
 
-    params[name] = {"rows": len(rows), "columns": len(rows[0]), "cells": cells}
+    params[name] = {
+        "rows": len(rows),
+        "columns": len(rows[0]),
+        "attrs": _html_attrs(
+            [("rows", str(len(rows))), ("columns", str(len(rows[0])))]
+        ),
+        "cells": cells,
+    }
     answers.update(encoded)
 
 

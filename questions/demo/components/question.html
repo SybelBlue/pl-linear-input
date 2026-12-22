@@ -1,14 +1,14 @@
+{{! htmlmustache-disable customTagSchema }}
 <pl-question-panel>
   <p>Enter the components of the illustrated matrix. \(A=\begin{bmatrix}t&amp;2\\0&amp;t+1\end{bmatrix}\)</p>
 </pl-question-panel>
 
 <pl-symbolic-matrix-input
   aria-label="Matrix A"
-  columns="{{params.A.columns}}"
   grading-method="component"
-  rows="{{params.A.rows}}"
+  {{{params.A.attrs}}}
 >
   {{#params.A.cells}}
-  <pl-symbolic-matrix-cell answers-name="{{answers_name}}" formula-editor="true"{{#variables}} variables="{{variables}}"{{/variables}}{{#custom_functions}} custom-functions="{{custom_functions}}"{{/custom_functions}} allow-complex="{{allow_complex}}"></pl-symbolic-matrix-cell>
+  <pl-symbolic-matrix-cell {{{attrs}}}></pl-symbolic-matrix-cell>
   {{/params.A.cells}}
 </pl-symbolic-matrix-input>

@@ -4,6 +4,7 @@ import json
 from copy import deepcopy
 from typing import Literal, cast
 
+import lxml.html
 import numpy as np
 import prairielearn as pl
 import pytest
@@ -46,6 +47,22 @@ def test_writes_json_safe_cells_and_reads_each_matrix_type(
         for row in range(expected.rows)
         for column in range(expected.cols)
     ]
+    matrix_tag = lxml.html.fragment_fromstring(
+        f"<pl-symbolic-matrix-input {metadata['attrs']}></pl-symbolic-matrix-input>"
+    )
+    assert matrix_tag.attrib == {
+        "rows": str(expected.rows),
+        "columns": str(expected.cols),
+    }
+    for cell in metadata["cells"]:
+        cell_tag = lxml.html.fragment_fromstring(
+            f"<pl-symbolic-matrix-cell {cell['attrs']}></pl-symbolic-matrix-cell>"
+        )
+        assert cell_tag.get("answers-name") == cell["answers_name"]
+        assert cell_tag.get("formula-editor") == "true"
+        assert cell_tag.get("variables") == (cell["variables"] or None)
+        assert cell_tag.get("custom-functions") == (cell["custom_functions"] or None)
+        assert cell_tag.get("allow-complex") == cell["allow_complex"]
     json.dumps(data["params"])
     json.dumps(data["correct_answers"])
 
@@ -80,6 +97,21 @@ def test_symbolic_metadata_and_incomplete_submission() -> None:
     data["format_errors"]["M_r1_c1"] = "Invalid expression"
     assert get_matrix_answer(data, "M") is None
     assert get_matrix_answer(data, "M", source="correct_answers") is not None
+
+
+def test_generated_attrs_escape_symbol_names() -> None:
+    symbol_name = 'x" data-injected="yes & <tag>'
+    data = question_data()
+    set_matrix_answer(data, "A", [[sp.Symbol(symbol_name)]])
+    attrs = data["params"]["A"]["cells"][0]["attrs"]
+    assert "&quot;" in attrs
+    assert "&amp;" in attrs
+    assert "&lt;" in attrs
+    field = lxml.html.fragment_fromstring(
+        f"<pl-symbolic-matrix-cell {attrs}></pl-symbolic-matrix-cell>"
+    )
+    assert field.get("variables") == symbol_name
+    assert field.get("data-injected") is None
 
 
 @pytest.mark.parametrize(
