@@ -3,8 +3,11 @@ from __future__ import annotations
 import math
 import os
 import sys
+from collections.abc import Mapping, Sequence
 from copy import deepcopy
+from dataclasses import dataclass
 from pathlib import Path
+from types import MappingProxyType
 from typing import Any, Literal, cast
 
 import chevron
@@ -20,107 +23,165 @@ TEMPLATE_PATH = Path(__file__).with_suffix(".mustache")
 SUBSCRIPT_DIGITS = str.maketrans("0123456789", "₀₁₂₃₄₅₆₇₈₉")
 
 
-def _configuration(
-    element_html: str,
-) -> tuple[
-    lxml.html.HtmlElement,
-    int,
-    int,
-    list[lxml.html.HtmlElement],
-    dict[str, lxml.html.HtmlElement],
-]:
-    element = lxml.html.fragment_fromstring(element_html)
-    pl.check_attribs(
-        element,
-        required_attribs=["rows", "columns", "aria-label"],
-        optional_attribs=[
-            "label",
-            "suffix",
-            "latex-leader",
-            "latex-follower",
-            "display",
-            "show-help-text",
-            "brackets",
-            "placeholder",
-            "grading-method",
-        ],
-    )
-    rows = pl.get_integer_attrib(element, "rows")
-    columns = pl.get_integer_attrib(element, "columns")
-    if rows < 1 or columns < 1:
-        raise ValueError("rows and columns must be positive integers.")
-    if not pl.get_string_attrib(element, "aria-label").strip():
-        raise ValueError("aria-label must not be blank.")
-    brackets = pl.get_string_attrib(element, "brackets", "square")
-    if brackets not in {"square", "round", "angle", "bar", "barbar", "none"}:
-        raise ValueError("brackets must be square, round, angle, bar, barbar, or none.")
-    if pl.get_string_attrib(element, "display", "inline") not in {"inline", "block"}:
-        raise ValueError("display must be inline or block.")
-    pl.get_boolean_attrib(element, "show-help-text", True)
-    grading_method = pl.get_string_attrib(element, "grading-method", "component")
-    if grading_method not in {"component", "exact", "total", "colinear"}:
-        raise ValueError("grading-method must be component, exact, total, or colinear.")
+@dataclass(frozen=True, slots=True)
+class _Config:
+    element: lxml.html.HtmlElement
+    rows: int
+    columns: int
+    cells: tuple[lxml.html.HtmlElement, ...]
+    scalars: Mapping[str, lxml.html.HtmlElement]
 
-    children = [child for child in element if isinstance(child.tag, str)]
-    if any(
-        child.tag
-        not in {
-            "pl-symbolic-input",
-            "pl-symbolic-matrix-cell",
-            "pl-symbolic-matrix-scalar",
-        }
-        for child in children
-    ):
-        raise ValueError(
-            "Only pl-symbolic-input, pl-symbolic-matrix-cell, or pl-symbolic-matrix-scalar children are allowed."
+    @classmethod
+    def parse(cls, element_html: str) -> _Config:
+        element = lxml.html.fragment_fromstring(element_html)
+        pl.check_attribs(
+            element,
+            required_attribs=["rows", "columns", "aria-label"],
+            optional_attribs=[
+                "label",
+                "suffix",
+                "latex-leader",
+                "latex-follower",
+                "display",
+                "show-help-text",
+                "brackets",
+                "placeholder",
+                "grading-method",
+            ],
         )
-    cells = [child for child in children if child.tag != "pl-symbolic-matrix-scalar"]
-    scalar_children = [
-        child for child in children if child.tag == "pl-symbolic-matrix-scalar"
-    ]
-    scalars: dict[str, lxml.html.HtmlElement] = {}
-    for scalar in scalar_children:
-        position = pl.get_string_attrib(scalar, "position", "")
-        if position not in {"prefix", "suffix"}:
-            raise ValueError("Scalar position must be prefix or suffix.")
-        if position in scalars:
-            raise ValueError(f"Supply at most one {position} scalar.")
-        scalars[position] = scalar
-    if len(cells) != rows * columns:
-        raise ValueError("Supply exactly rows * columns symbolic input cells.")
-    if grading_method != "component" and any(
-        cell.tag != "pl-symbolic-matrix-cell" for cell in cells
-    ):
-        raise ValueError(
-            "Use pl-symbolic-matrix-cell children for total or colinear grading."
-        )
-    if (element.text or "").strip() or any(
-        (child.tail or "").strip() for child in element
-    ):
-        raise ValueError("Put instructions outside pl-symbolic-matrix-input.")
-
-    names: set[str] = set()
-    for child in children:
-        name = pl.get_string_attrib(child, "answers-name")
-        if not name.strip() or name in names:
-            raise ValueError("Each field needs a distinct, nonempty answers-name.")
-        names.add(name)
-        # Parsing traverses the authored children, so this must be explicit in
-        # the source, not enabled only in the rendered controls.
-        if not pl.get_boolean_attrib(child, "formula-editor", False):
-            raise ValueError('Each field must set formula-editor="true".')
-        if pl.get_integer_attrib(child, "size", 14) < 1:
-            raise ValueError("Field size must be a positive integer.")
-        if "label" in child.attrib or "suffix" in child.attrib:
+        rows = pl.get_integer_attrib(element, "rows")
+        columns = pl.get_integer_attrib(element, "columns")
+        if rows < 1 or columns < 1:
+            raise ValueError("rows and columns must be positive integers.")
+        if not pl.get_string_attrib(element, "aria-label").strip():
+            raise ValueError("aria-label must not be blank.")
+        brackets = pl.get_string_attrib(element, "brackets", "square")
+        if brackets not in {"square", "round", "angle", "bar", "barbar", "none"}:
             raise ValueError(
-                "Put labels and suffixes on the matrix, not on individual fields."
+                "brackets must be square, round, angle, bar, barbar, or none."
             )
-    return element, rows, columns, cells, scalars
+        if pl.get_string_attrib(element, "display", "inline") not in {
+            "inline",
+            "block",
+        }:
+            raise ValueError("display must be inline or block.")
+        pl.get_boolean_attrib(element, "show-help-text", True)
+        grading_method = pl.get_string_attrib(element, "grading-method", "component")
+        if grading_method not in {"component", "exact", "total", "colinear"}:
+            raise ValueError(
+                "grading-method must be component, exact, total, or colinear."
+            )
+
+        children = [child for child in element if isinstance(child.tag, str)]
+        if any(
+            child.tag
+            not in {
+                "pl-symbolic-input",
+                "pl-symbolic-matrix-cell",
+                "pl-symbolic-matrix-scalar",
+            }
+            for child in children
+        ):
+            raise ValueError(
+                "Only pl-symbolic-input, pl-symbolic-matrix-cell, or pl-symbolic-matrix-scalar children are allowed."
+            )
+        cells = [
+            child for child in children if child.tag != "pl-symbolic-matrix-scalar"
+        ]
+        scalar_children = [
+            child for child in children if child.tag == "pl-symbolic-matrix-scalar"
+        ]
+        scalars: dict[str, lxml.html.HtmlElement] = {}
+        for scalar in scalar_children:
+            position = pl.get_string_attrib(scalar, "position", "")
+            if position not in {"prefix", "suffix"}:
+                raise ValueError("Scalar position must be prefix or suffix.")
+            if position in scalars:
+                raise ValueError(f"Supply at most one {position} scalar.")
+            scalars[position] = scalar
+        if len(cells) != rows * columns:
+            raise ValueError("Supply exactly rows * columns symbolic input cells.")
+        if grading_method != "component" and any(
+            cell.tag != "pl-symbolic-matrix-cell" for cell in cells
+        ):
+            raise ValueError(
+                "Use pl-symbolic-matrix-cell children for total or colinear grading."
+            )
+        if (element.text or "").strip() or any(
+            (child.tail or "").strip() for child in element
+        ):
+            raise ValueError("Put instructions outside pl-symbolic-matrix-input.")
+
+        names: set[str] = set()
+        for child in children:
+            name = pl.get_string_attrib(child, "answers-name")
+            if not name.strip() or name in names:
+                raise ValueError("Each field needs a distinct, nonempty answers-name.")
+            names.add(name)
+            # Parsing traverses the authored children, so this must be explicit in
+            # the source, not enabled only in the rendered controls.
+            if not pl.get_boolean_attrib(child, "formula-editor", False):
+                raise ValueError('Each field must set formula-editor="true".')
+            if pl.get_integer_attrib(child, "size", 14) < 1:
+                raise ValueError("Field size must be a positive integer.")
+            if "label" in child.attrib or "suffix" in child.attrib:
+                raise ValueError(
+                    "Put labels and suffixes on the matrix, not on individual fields."
+                )
+        return cls(element, rows, columns, tuple(cells), MappingProxyType(scalars))
+
+    @property
+    def fields(self) -> tuple[lxml.html.HtmlElement, ...]:
+        return (
+            *([self.scalars["prefix"]] if "prefix" in self.scalars else []),
+            *self.cells,
+            *([self.scalars["suffix"]] if "suffix" in self.scalars else []),
+        )
+
+    @property
+    def aria_label(self) -> str:
+        return pl.get_string_attrib(self.element, "aria-label")
+
+    @property
+    def label(self) -> str:
+        return pl.get_string_attrib(self.element, "label", "")
+
+    @property
+    def suffix(self) -> str:
+        return pl.get_string_attrib(self.element, "suffix", "")
+
+    @property
+    def latex_leader(self) -> str:
+        return pl.get_string_attrib(self.element, "latex-leader", "")
+
+    @property
+    def latex_follower(self) -> str:
+        return pl.get_string_attrib(self.element, "latex-follower", "")
+
+    @property
+    def placeholder(self) -> str | None:
+        return pl.get_string_attrib(self.element, "placeholder", None)
+
+    @property
+    def show_help_text(self) -> bool:
+        return pl.get_boolean_attrib(self.element, "show-help-text", True)
+
+    @property
+    def inline(self) -> bool:
+        return pl.get_string_attrib(self.element, "display", "inline") == "inline"
+
+    @property
+    def brackets(self) -> str:
+        return pl.get_string_attrib(self.element, "brackets", "square")
+
+    @property
+    def grading_method(self) -> str:
+        return pl.get_string_attrib(self.element, "grading-method", "component")
 
 
 def _native_cells(
     phase: Literal["prepare", "parse", "grade", "test"],
-    fields: list[lxml.html.HtmlElement],
+    fields: Sequence[lxml.html.HtmlElement],
     data: pl.QuestionData | pl.ElementTestData,
 ) -> None:
     """Run managed fields through PrairieLearn's own symbolic-input lifecycle.
@@ -171,10 +232,10 @@ def _native_cells(
 
 
 def prepare(element_html: str, data: pl.QuestionData) -> None:
-    element, _, _, cells, scalars = _configuration(element_html)
-    fields = _fields(cells, scalars)
+    config = _Config.parse(element_html)
+    fields = config.fields
     _native_cells("prepare", fields, data)
-    method = pl.get_string_attrib(element, "grading-method", "component")
+    method = config.grading_method
     if method != "component":
         for cell in fields:
             name = cell.attrib["answers-name"]
@@ -184,7 +245,7 @@ def prepare(element_html: str, data: pl.QuestionData) -> None:
                 )
             if (
                 method in {"total", "colinear"}
-                and (scalars or method == "colinear")
+                and (config.scalars or method == "colinear")
                 and _expression(cell, data["correct_answers"][name]) is None
             ):
                 raise ValueError(
@@ -193,18 +254,8 @@ def prepare(element_html: str, data: pl.QuestionData) -> None:
 
 
 def parse(element_html: str, data: pl.QuestionData) -> None:
-    _, _, _, cells, scalars = _configuration(element_html)
-    _native_cells("parse", _fields(cells, scalars), data)
-
-
-def _fields(
-    cells: list[lxml.html.HtmlElement], scalars: dict[str, lxml.html.HtmlElement]
-) -> list[lxml.html.HtmlElement]:
-    return [
-        *([scalars["prefix"]] if "prefix" in scalars else []),
-        *cells,
-        *([scalars["suffix"]] if "suffix" in scalars else []),
-    ]
+    config = _Config.parse(element_html)
+    _native_cells("parse", config.fields, data)
 
 
 def _expression(cell: lxml.html.HtmlElement, value: Any) -> sp.Expr | None:
@@ -239,8 +290,8 @@ def _expression(cell: lxml.html.HtmlElement, value: Any) -> sp.Expr | None:
 
 
 def _effective_vector(
-    cells: list[lxml.html.HtmlElement],
-    scalars: dict[str, lxml.html.HtmlElement],
+    cells: Sequence[lxml.html.HtmlElement],
+    scalars: Mapping[str, lxml.html.HtmlElement],
     answers: dict[str, Any],
 ) -> list[sp.Expr] | None:
     factor = sp.S.One
@@ -263,8 +314,8 @@ def _effective_vector(
 
 
 def _product_correct(
-    cells: list[lxml.html.HtmlElement],
-    scalars: dict[str, lxml.html.HtmlElement],
+    cells: Sequence[lxml.html.HtmlElement],
+    scalars: Mapping[str, lxml.html.HtmlElement],
     data: pl.QuestionData,
     method: str,
 ) -> bool:
@@ -282,7 +333,7 @@ def _product_correct(
 
 
 def _uniform_score(
-    cells: list[lxml.html.HtmlElement],
+    cells: Sequence[lxml.html.HtmlElement],
     data: pl.QuestionData | pl.ElementTestData,
     correct: bool,
 ) -> None:
@@ -295,10 +346,10 @@ def _uniform_score(
 
 
 def grade(element_html: str, data: pl.QuestionData) -> None:
-    element, _, _, cells, scalars = _configuration(element_html)
-    fields = _fields(cells, scalars)
+    config = _Config.parse(element_html)
+    fields = config.fields
     _native_cells("grade", fields, data)
-    method = pl.get_string_attrib(element, "grading-method", "component")
+    method = config.grading_method
     if method == "component":
         return
     names = [pl.get_string_attrib(field, "answers-name") for field in fields]
@@ -308,10 +359,10 @@ def grade(element_html: str, data: pl.QuestionData) -> None:
         and not has_format_error
     )
     if (
-        method == "colinear" or (method == "total" and scalars)
+        method == "colinear" or (method == "total" and config.scalars)
     ) and not has_format_error:
         with SignalTimeout(3) as timeout:
-            correct = _product_correct(cells, scalars, data, method)
+            correct = _product_correct(config.cells, config.scalars, data, method)
         if timeout.state == TimeoutState.TIMED_OUT:
             data["format_errors"][names[0]] = (
                 "Your answer did not converge; try simpler expressions."
@@ -321,22 +372,24 @@ def grade(element_html: str, data: pl.QuestionData) -> None:
 
 
 def test(element_html: str, data: pl.ElementTestData) -> None:
-    element, _, _, cells, scalars = _configuration(element_html)
-    fields = _fields(cells, scalars)
+    config = _Config.parse(element_html)
+    fields = config.fields
     _native_cells("test", fields, data)
-    method = pl.get_string_attrib(element, "grading-method", "component")
+    method = config.grading_method
     if method == "component":
         return
-    if (method == "colinear" or (method == "total" and scalars)) and data[
+    if (method == "colinear" or (method == "total" and config.scalars)) and data[
         "test_type"
     ] == "incorrect":
-        reference = _effective_vector(cells, scalars, data["correct_answers"])
+        reference = _effective_vector(
+            config.cells, config.scalars, data["correct_answers"]
+        )
         reference_is_zero = reference is not None and vectors.is_zero(reference)
-        for scalar in scalars.values():
+        for scalar in config.scalars.values():
             name = scalar.attrib["answers-name"]
             data["raw_submitted_answers"][name] = "1"
             data["raw_submitted_answers"].pop(f"{name}-latex", None)
-        for index, cell in enumerate(cells):
+        for index, cell in enumerate(config.cells):
             name = pl.get_string_attrib(cell, "answers-name")
             data["raw_submitted_answers"][name] = (
                 "1" if reference_is_zero and index == 0 else "0"
@@ -346,7 +399,7 @@ def test(element_html: str, data: pl.ElementTestData) -> None:
 
 
 def _score_badge(
-    cells: list[lxml.html.HtmlElement], data: pl.QuestionData
+    cells: Sequence[lxml.html.HtmlElement], data: pl.QuestionData
 ) -> dict[str, Any] | None:
     if data.get("panel", "question") == "answer":
         return None
@@ -370,23 +423,24 @@ def _score_badge(
 
 
 def render(element_html: str, data: pl.QuestionData) -> str:
-    element, rows, columns, cells, scalars = _configuration(element_html)
-    accessible_label = pl.get_string_attrib(element, "aria-label")
-    label = pl.get_string_attrib(element, "label", "")
-    suffix = pl.get_string_attrib(element, "suffix", "")
-    latex_leader = pl.get_string_attrib(element, "latex-leader", "")
-    latex_follower = pl.get_string_attrib(element, "latex-follower", "")
-    placeholder = pl.get_string_attrib(element, "placeholder", None)
-    default_placeholder_prefix = "a" if rows > 1 and columns > 1 else "v"
-    show_help = pl.get_boolean_attrib(element, "show-help-text", True)
+    config = _Config.parse(element_html)
+    accessible_label = config.aria_label
+    label = config.label
+    suffix = config.suffix
+    latex_leader = config.latex_leader
+    latex_follower = config.latex_follower
+    placeholder = config.placeholder
+    default_placeholder_prefix = "a" if config.rows > 1 and config.columns > 1 else "v"
+    show_help = config.show_help_text
     question = data.get("panel", "question") == "question"
-    inline = pl.get_string_attrib(element, "display", "inline") == "inline"
+    inline = config.inline
     show_keyboard = question and data.get("editable", True)
     control_id = f"pl-symbolic-matrix-input-{pl.get_uuid()}"
     rendered_cells = []
-    score_badge = _score_badge(_fields(cells, scalars), data)
-    for index, cell in enumerate(cells):
-        row_index, column_index = divmod(index, columns)
+    score_badge = _score_badge(config.fields, data)
+    for index, authored_cell in enumerate(config.cells):
+        cell = deepcopy(authored_cell)
+        row_index, column_index = divmod(index, config.columns)
         row, column = row_index + 1, column_index + 1
         size = pl.get_integer_attrib(cell, "size", 14)
         cell.set("display", "inline")
@@ -397,7 +451,10 @@ def render(element_html: str, data: pl.QuestionData) -> str:
         if cell_placeholder is None:
             indices = [
                 str(position)
-                for position, dimension in ((row, rows), (column, columns))
+                for position, dimension in (
+                    (row, config.rows),
+                    (column, config.columns),
+                )
                 if dimension > 1
             ]
             cell_placeholder = default_placeholder_prefix + " ".join(indices).translate(
@@ -410,12 +467,12 @@ def render(element_html: str, data: pl.QuestionData) -> str:
         cell.set("placeholder", cell_placeholder)
         # The client moves this native popover button to the final help slot
         # after PrairieLearn finishes rendering the child controls.
-        help_source = index == len(cells) - 1 and "suffix" not in scalars
+        help_source = index == len(config.cells) - 1 and "suffix" not in config.scalars
         cell.set("show-help-text", str(show_help and help_source).lower())
         if not cell.get("aria-label", "").strip():
             cell.set(
                 "aria-label",
-                f"{accessible_label}, row {row} of {rows}, column {column} of {columns}",
+                f"{accessible_label}, row {row} of {config.rows}, column {column} of {config.columns}",
             )
         min_width = (
             (f"max(10rem, {size}ch)" if inline else "10rem") if question else "0"
@@ -429,7 +486,8 @@ def render(element_html: str, data: pl.QuestionData) -> str:
         )
 
     rendered_scalars = {}
-    for position, scalar in scalars.items():
+    for position, authored_scalar in config.scalars.items():
+        scalar = deepcopy(authored_scalar)
         size = pl.get_integer_attrib(scalar, "size", 8)
         scalar.attrib.pop("position")
         scalar.tag = "pl-symbolic-input"
@@ -470,11 +528,11 @@ def render(element_html: str, data: pl.QuestionData) -> str:
                 "show_keyboard": show_keyboard,
                 "show_help": question and show_help,
                 "show_actions": show_keyboard or (question and show_help),
-                "stack_actions": len(cells) + len(scalars) > 1,
+                "stack_actions": len(config.fields) > 1,
                 "score_badge": score_badge,
-                "brackets": pl.get_string_attrib(element, "brackets", "square"),
-                "columns": columns,
-                "grid_columns": f"repeat({columns}, {grid_column_width})",
+                "brackets": config.brackets,
+                "columns": config.columns,
+                "grid_columns": f"repeat({config.columns}, {grid_column_width})",
                 "cells": rendered_cells,
                 "prefix_scalar": rendered_scalars.get("prefix"),
                 "suffix_scalar": rendered_scalars.get("suffix"),
