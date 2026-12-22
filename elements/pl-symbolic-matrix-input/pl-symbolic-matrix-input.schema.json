@@ -28,6 +28,7 @@
       "type": "string",
       "enum": [
         "component",
+        "exact",
         "total",
         "colinear"
       ],

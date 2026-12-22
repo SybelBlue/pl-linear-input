@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import copy
 import importlib
+from collections.abc import Sequence
 
 import lxml.html
 import prairielearn as pl
@@ -25,7 +26,18 @@ def source(method: str, count: int = 3) -> str:
     )
 
 
-def symbolic(values: list[str | int]) -> dict[str, object]:
+def scalar_source(method: str, *, suffix: bool = False) -> str:
+    markup = source(method, 2)
+    position = "suffix" if suffix else "prefix"
+    scalar = (
+        f'<pl-symbolic-matrix-scalar position="{position}" answers-name="c" '
+        'formula-editor="true" weight="3"></pl-symbolic-matrix-scalar>'
+    )
+    needle = "</pl-symbolic-matrix-input>" if suffix else "<pl-symbolic-matrix-cell"
+    return markup.replace(needle, scalar + needle, 1)
+
+
+def symbolic(values: Sequence[str | int]) -> dict[str, object]:
     encoded = {}
     for index, value in enumerate(values):
         expression = sp.sympify(value)
@@ -36,7 +48,7 @@ def symbolic(values: list[str | int]) -> dict[str, object]:
 
 @pytest.mark.parametrize(
     "method,expected",
-    [("component", [1, 0, 1]), ("total", [0, 0, 0])],
+    [("component", [1, 0, 1]), ("exact", [0, 0, 0]), ("total", [0, 0, 0])],
 )
 def test_component_and_total_grades_preserve_weights(
     monkeypatch: pytest.MonkeyPatch, method: str, expected: list[int]
@@ -53,6 +65,143 @@ def test_component_and_total_grades_preserve_weights(
     matrix.grade(source(method), data)
     assert [part["score"] for part in data["partial_scores"].values()] == expected
     assert [part.get("weight") for part in data["partial_scores"].values()] == [1, 3, 2]
+
+
+@pytest.mark.parametrize(
+    "method,submitted,expected",
+    [
+        ("component", [2, 1, 4], [1, 1, 0]),
+        ("exact", [1, 2, 4], [0, 0, 0]),
+        ("total", [1, 2, 4], [1, 1, 1]),
+        ("total", [1, 2, 5], [0, 0, 0]),
+        ("colinear", [1, 4, 8], [1, 1, 1]),
+        ("colinear", [0, 2, 4], [0, 0, 0]),
+    ],
+)
+def test_scalar_grading_methods(
+    monkeypatch: pytest.MonkeyPatch,
+    method: str,
+    submitted: list[int],
+    expected: list[int],
+) -> None:
+    monkeypatch.setattr(matrix, "_native_cells", lambda *args: None)
+    scores = {
+        name: int(value == reference)
+        for name, value, reference in zip(["c", "a0", "a1"], submitted, [2, 1, 2])
+    }
+    data = question_data(
+        correct_answers={"c": symbolic([2])["a0"], **symbolic([1, 2])},
+        submitted_answers={
+            "c": symbolic([submitted[0]])["a0"],
+            **symbolic(submitted[1:]),
+        },
+        partial_scores={
+            name: {"score": score, "weight": 3 if name == "c" else 2}
+            for name, score in scores.items()
+        },
+    )
+    matrix.grade(scalar_source(method), data)
+    assert [
+        data["partial_scores"][name]["score"] for name in ["c", "a0", "a1"]
+    ] == expected
+    assert [
+        data["partial_scores"][name].get("weight") for name in ["c", "a0", "a1"]
+    ] == [
+        3,
+        2,
+        2,
+    ]
+
+
+@pytest.mark.parametrize("method", ["total", "colinear"])
+def test_zero_scalar_product_and_missing_scalar(
+    monkeypatch: pytest.MonkeyPatch, method: str
+) -> None:
+    monkeypatch.setattr(matrix, "_native_cells", lambda *args: None)
+    reference = {"c": symbolic([0])["a0"], **symbolic([1, 2])}
+    response = {"c": symbolic([0])["a0"], **symbolic([9, 8])}
+    data = question_data(
+        correct_answers=reference,
+        submitted_answers=response,
+        partial_scores={name: {"score": 0, "weight": 1} for name in reference},
+    )
+    matrix.grade(scalar_source(method, suffix=True), data)
+    assert all(part["score"] == 1 for part in data["partial_scores"].values())
+
+    data["submitted_answers"].pop("c")
+    matrix.grade(scalar_source(method, suffix=True), data)
+    assert all(part["score"] == 0 for part in data["partial_scores"].values())
+
+
+def test_two_scalars_multiply_matrix_for_total(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(matrix, "_native_cells", lambda *args: None)
+    markup = scalar_source("total").replace(
+        "</pl-symbolic-matrix-input>",
+        '<pl-symbolic-matrix-scalar position="suffix" answers-name="d" '
+        'formula-editor="true"></pl-symbolic-matrix-scalar>'
+        "</pl-symbolic-matrix-input>",
+    )
+    correct = {"c": symbolic([2])["a0"], "d": symbolic([3])["a0"], **symbolic([1, 2])}
+    submitted = {"c": symbolic([1])["a0"], "d": symbolic([2])["a0"], **symbolic([3, 6])}
+    data = question_data(
+        correct_answers=correct,
+        submitted_answers=submitted,
+        partial_scores={name: {"score": 0, "weight": 1} for name in correct},
+    )
+    matrix.grade(markup, data)
+    assert all(part["score"] == 1 for part in data["partial_scores"].values())
+
+
+def test_scalar_format_error_blocks_product_credit(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(matrix, "_native_cells", lambda *args: None)
+    data = question_data(
+        format_errors={"c": "Invalid expression"},
+        correct_answers={"c": symbolic([2])["a0"], **symbolic([1, 2])},
+        submitted_answers={"c": symbolic([1])["a0"], **symbolic([2, 4])},
+        partial_scores={name: {"score": 1, "weight": 1} for name in ["c", "a0", "a1"]},
+    )
+    matrix.grade(scalar_source("total"), data)
+    assert all(part["score"] == 0 for part in data["partial_scores"].values())
+
+
+def test_scalar_weight_contributes_to_shared_badge() -> None:
+    rendered = lxml.html.fragment_fromstring(
+        matrix.render(
+            scalar_source("component"),
+            {
+                "partial_scores": {
+                    "c": {"score": 1, "weight": 3},
+                    "a0": {"score": 0, "weight": 2},
+                    "a1": {"score": 1, "weight": 2},
+                }
+            },
+        )
+    )
+    badges = rendered.xpath(
+        './/span[contains(concat(" ", normalize-space(@class), " "), " badge ")]'
+    )
+    assert len(badges) == 1
+    assert badges[0].text_content().strip() == "71%"
+
+
+@pytest.mark.parametrize("method", ["total", "colinear"])
+def test_generated_incorrect_response_has_nonzero_product_for_zero_reference(
+    monkeypatch: pytest.MonkeyPatch, method: str
+) -> None:
+    monkeypatch.setattr(matrix, "_native_cells", lambda *args: None)
+    data = {
+        "test_type": "incorrect",
+        "correct_answers": {"c": symbolic([0])["a0"], **symbolic([1, 2])},
+        "raw_submitted_answers": {},
+        "partial_scores": {},
+    }
+    matrix.test(scalar_source(method), data)
+    assert data["raw_submitted_answers"] == {"c": "1", "a0": "1", "a1": "0"}
+    assert all(part["score"] == 0 for part in data["partial_scores"].values())
 
 
 @pytest.mark.parametrize(
@@ -155,7 +304,7 @@ def test_rejects_unknown_grading_method() -> None:
         matrix.prepare(source("unknown"), {})
 
 
-@pytest.mark.parametrize("method", ["total", "colinear"])
+@pytest.mark.parametrize("method", ["exact", "total", "colinear"])
 def test_grouped_grading_requires_managed_cells(method: str) -> None:
     with pytest.raises(ValueError, match="pl-symbolic-matrix-cell"):
         matrix.prepare(

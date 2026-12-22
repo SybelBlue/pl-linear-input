@@ -104,12 +104,20 @@
   min-width: 10rem;
 }
 
-.pl-symbolic-matrix-input-cell > .d-inline-block {
+.pl-symbolic-matrix-input-scalar {
+  display: flex;
+  flex-direction: column;
+  flex: none;
+}
+
+.pl-symbolic-matrix-input-cell > .d-inline-block,
+.pl-symbolic-matrix-input-scalar > .d-inline-block {
   display: block !important;
   margin-left: 0 !important;
 }
 
-.pl-symbolic-matrix-input-control.input-group .pl-symbolic-matrix-input-cell > .d-inline-block {
+.pl-symbolic-matrix-input-control.input-group .pl-symbolic-matrix-input-cell > .d-inline-block,
+.pl-symbolic-matrix-input-control.input-group .pl-symbolic-matrix-input-scalar > .d-inline-block {
   display: flex !important;
   flex: 1;
   flex-direction: column;
@@ -121,11 +129,14 @@
 }
 
 .pl-symbolic-matrix-input-cell .pl-symbolic-input > .form-control,
-.pl-symbolic-matrix-input-cell .pl-symbolic-input > .input-group-text {
+.pl-symbolic-matrix-input-cell .pl-symbolic-input > .input-group-text,
+.pl-symbolic-matrix-input-scalar .pl-symbolic-input > .form-control,
+.pl-symbolic-matrix-input-scalar .pl-symbolic-input > .input-group-text {
   border-radius: 0 !important;
 }
 
-.pl-symbolic-matrix-input-cell math-field::part(virtual-keyboard-toggle) {
+.pl-symbolic-matrix-input-cell math-field::part(virtual-keyboard-toggle),
+.pl-symbolic-matrix-input-scalar math-field::part(virtual-keyboard-toggle) {
   display: none;
 }
 

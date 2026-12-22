@@ -42,7 +42,12 @@ symbolic variables, answer key, weight, parsing, grading, and feedback. Course
 graders can continue to accept alternative vectors or matrices across entries.
 
 ```html
-<pl-symbolic-matrix-input aria-label="Matrix A" columns="2" label="\(A=\)" rows="2">
+<pl-symbolic-matrix-input
+  aria-label="Matrix A"
+  columns="2"
+  label="\(A=\)"
+  rows="2"
+>
   <pl-symbolic-matrix-cell
     answers-name="a11"
     formula-editor="true"
@@ -67,6 +72,74 @@ graders can continue to accept alternative vectors or matrices across entries.
     size="18"
     variables="x"
   ></pl-symbolic-matrix-cell>
+</pl-symbolic-matrix-input>
+```
+
+To add editable scalar factors, place up to one
+`pl-symbolic-matrix-scalar position="prefix"` and one
+`pl-symbolic-matrix-scalar position="suffix"` among the children. Each scalar
+uses native `pl-symbolic-input` settings and needs its own distinct
+`answers-name` and `formula-editor="true"`:
+
+```html
+<pl-symbolic-matrix-input
+  aria-label="Vector v"
+  rows="1"
+  columns="2"
+  grading-method="total"
+>
+  <pl-symbolic-matrix-scalar
+    position="prefix"
+    answers-name="left"
+    formula-editor="true"
+  ></pl-symbolic-matrix-scalar>
+  <pl-symbolic-matrix-cell
+    answers-name="v1"
+    formula-editor="true"
+  ></pl-symbolic-matrix-cell>
+  <pl-symbolic-matrix-cell
+    answers-name="v2"
+    formula-editor="true"
+  ></pl-symbolic-matrix-cell>
+  <pl-symbolic-matrix-scalar
+    position="suffix"
+    answers-name="right"
+    formula-editor="true"
+  ></pl-symbolic-matrix-scalar>
+</pl-symbolic-matrix-input>
+```
+
+To add editable scalar factors, place up to one
+`pl-symbolic-matrix-scalar position="prefix"` and one
+`pl-symbolic-matrix-scalar position="suffix"` among the children. Each scalar
+uses native `pl-symbolic-input` settings and needs its own distinct
+`answers-name` and `formula-editor="true"`:
+
+```html
+<pl-symbolic-matrix-input
+  aria-label="Vector v"
+  rows="1"
+  columns="2"
+  grading-method="total"
+>
+  <pl-symbolic-matrix-scalar
+    position="prefix"
+    answers-name="left"
+    formula-editor="true"
+  ></pl-symbolic-matrix-scalar>
+  <pl-symbolic-matrix-cell
+    answers-name="v1"
+    formula-editor="true"
+  ></pl-symbolic-matrix-cell>
+  <pl-symbolic-matrix-cell
+    answers-name="v2"
+    formula-editor="true"
+  ></pl-symbolic-matrix-cell>
+  <pl-symbolic-matrix-scalar
+    position="suffix"
+    answers-name="right"
+    formula-editor="true"
+  ></pl-symbolic-matrix-scalar>
 </pl-symbolic-matrix-input>
 ```
 
@@ -155,20 +228,23 @@ after the grid. Like `pl-symbolic-input`, `display="inline"` is the default;
 it keeps the control compact so it can flow within a paragraph. Set
 `display="block"` to stretch the control across the available width on its own
 line, sharing that space among the grid columns. The question panel
-uses one input group with a leading label, the matrix, a suffix, one shared
-keyboard button, and a final native symbolic help button. The keyboard edits
-the most recently focused cell, or the first cell before any is focused.
-Cell keyboard buttons are hidden, and the shared button is omitted for read-only
-grids. Set `show-help-text="false"` to omit the help button.
-With multiple cells, the keyboard and help buttons stack vertically at the tail,
-with the keyboard above help. A single-cell grid keeps the buttons side by side.
+uses one input group with a leading label, any scalar factors, the matrix, a
+suffix, one shared keyboard button, and a final native symbolic help button.
+The keyboard edits the most recently focused field, or the first field before
+any is focused. Individual keyboard buttons are hidden, and the shared button
+is omitted for read-only grids. Set `show-help-text="false"` to omit the help
+button. With multiple fields, the keyboard and help buttons stack vertically
+at the tail, with the keyboard above help. A single-field grid keeps the
+buttons side by side.
 
-Use `latex-leader` and `latex-follower` to display math immediately before and
-after the bracketed matrix, inside the input border. Each optional attribute
+Use `latex-leader` and `latex-follower` to display math before and after the
+bracketed matrix, outside any editable scalar factors and inside the input
+border. Each optional attribute
 takes raw LaTeX without math delimiters. For example, `latex-leader="2"`
 and `latex-follower="\lambda"` display `2[matrix]λ`.
 These expressions appear in the question, submission, and correct-answer panels.
-Only the matrix cells contribute to the submitted answer and grading.
+These static expressions are display-only. Editable scalar factors have their
+own submitted answers and contribute to grading.
 
 For several inline matrices, use a wrapping row such as
 `<div class="d-flex flex-wrap align-items-start gap-3">`. A `flex-column`
@@ -218,26 +294,30 @@ The element composes PrairieLearn's native symbolic controls.
 
 Set `grading-method` on the matrix:
 
-| Method                | Behavior                                                                                                                                        |
-| --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
-| `component` (default) | Native symbolic equivalence for each cell; partial credit follows the cell weights.                                                             |
-| `total`               | Full credit only when every cell is correct; otherwise zero.                                                                                    |
-| `colinear`            | Full credit for a common nonzero scalar multiple of the entire vector or matrix; otherwise zero. Entries are compared in their fixed positions. |
+| Method                | Behavior                                                                                                                                                 |
+| --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `component` (default) | Native symbolic equivalence for each scalar and matrix cell; partial credit follows their weights.                                                       |
+| `exact`               | Full credit only when every scalar and matrix cell matches its own answer; otherwise zero.                                                               |
+| `total`               | Full credit when the product of the scalar factors and matrix matches the expected product; otherwise zero. Different factorizations are accepted.       |
+| `colinear`            | Full credit when the resulting product is a nonzero scalar multiple of the expected vector or matrix; otherwise zero. Entries remain in fixed positions. |
 
 The matrix shows one weighted score badge at the end of the flow in question
 and submission panels. Individual cell score badges are always hidden. The
 correct-answer panel and an ungraded matrix show no score badge.
 
-Managed cells delegate preparation, parsing, grading, and test generation to
-PrairieLearn's native symbolic input. The matrix applies `total` or `colinear`
-grading after those native cell grades are complete, retaining their weights.
+Managed cells and scalar factors delegate preparation, parsing, grading, and
+test generation to PrairieLearn's native symbolic input. The matrix applies
+`exact`, `total`, or `colinear` grading after those native grades are complete,
+retaining their weights. Without scalar factors, `total` keeps its previous
+all-cells-correct behavior. A zero product matches another zero product under
+`total` or `colinear`.
 For `colinear`, zero submissions do not match nonzero references; an exactly
 correct zero matrix remains valid. Nonfinite entries are rejected.
 
 Existing `pl-symbolic-input` children remain supported for `component` grading.
-Use `pl-symbolic-matrix-cell` for `total` and `colinear` so later native traversal
-cannot overwrite the matrix's combined grade. Canonical answers and parsed
-submissions retain the cells' individual answer names in all three modes.
+Use `pl-symbolic-matrix-cell` for `exact`, `total`, and `colinear` so later native
+traversal cannot overwrite the matrix's combined grade. Canonical answers and
+parsed submissions retain each field's answer name in all four modes.
 
 ## Develop and test
 

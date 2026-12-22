@@ -1,0 +1,18 @@
+{
+  "$schema": "http://json-schema.org/draft-06/schema#",
+  "type": "object",
+  "required": ["position", "answers-name", "formula-editor"],
+  "description": "An editable scalar before or after the matrix. Native pl-symbolic-input attributes are validated by PrairieLearn during prepare.",
+  "properties": {
+    "position": { "type": "string", "enum": ["prefix", "suffix"] },
+    "answers-name": { "type": "string", "pattern": "\\S" },
+    "formula-editor": { "enum": ["true"] },
+    "aria-label": { "type": "string" },
+    "variables": { "type": "string" },
+    "correct-answer": { "type": "string" },
+    "placeholder": { "type": "string" },
+    "size": { "type": "integer", "minimum": 1 },
+    "weight": { "type": "integer" }
+  },
+  "additionalProperties": true
+}

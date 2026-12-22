@@ -1,5 +1,5 @@
 <pl-question-panel>
-  <p>Enter the vector exactly. All entries must be correct for credit. \(v=(t,2)\)</p>
+  <p>Represent \(v=(6t,12)\) as a scalar-vector-scalar product. Any factorization with the same product receives credit.</p>
 </pl-question-panel>
 
 <pl-symbolic-matrix-input
@@ -8,6 +8,8 @@
   grading-method="total"
   rows="1"
 >
+  <pl-symbolic-matrix-scalar position="prefix" answers-name="left" formula-editor="true"></pl-symbolic-matrix-scalar>
   <pl-symbolic-matrix-cell answers-name="a11" formula-editor="true" variables="t"></pl-symbolic-matrix-cell>
   <pl-symbolic-matrix-cell answers-name="a12" formula-editor="true" variables="t"></pl-symbolic-matrix-cell>
+  <pl-symbolic-matrix-scalar position="suffix" answers-name="right" formula-editor="true"></pl-symbolic-matrix-scalar>
 </pl-symbolic-matrix-input>

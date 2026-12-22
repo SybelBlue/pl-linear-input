@@ -127,6 +127,115 @@ def test_render_traversal_collects_native_input_dependencies() -> None:
     assert rendered.count("<math-field") == 4
 
 
+@pytest.mark.parametrize("panel", ["question", "submission", "answer"])
+def test_scalar_fields_render_beside_brackets_and_keep_native_configuration(
+    panel: str,
+) -> None:
+    source = SOURCE.replace(
+        '<pl-symbolic-input answers-name="a0"',
+        '<pl-symbolic-matrix-scalar position="prefix" answers-name="left" '
+        'formula-editor="true" variables="x" weight="3"></pl-symbolic-matrix-scalar>'
+        '<pl-symbolic-input answers-name="a0"',
+        1,
+    ).replace(
+        "</pl-symbolic-matrix-input>",
+        '<pl-symbolic-matrix-scalar position="suffix" answers-name="right" '
+        'formula-editor="true" size="7"></pl-symbolic-matrix-scalar>'
+        "</pl-symbolic-matrix-input>",
+    )
+    rendered = lxml.html.fragment_fromstring(matrix.render(source, {"panel": panel}))
+    body = rendered.find(".//span[@class='pl-symbolic-matrix-input-body form-control']")
+    if panel != "question":
+        body = rendered.find(".//span[@class='pl-symbolic-matrix-input-body']")
+    assert body is not None
+    assert [child.get("class").split()[0] for child in body] == [
+        "pl-symbolic-matrix-input-scalar",
+        "pl-symbolic-matrix-input-matrix",
+        "pl-symbolic-matrix-input-scalar",
+    ]
+    inputs = rendered.findall(".//pl-symbolic-input")
+    assert [field.get("answers-name") for field in inputs] == [
+        "left",
+        "a0",
+        "a1",
+        "a2",
+        "a3",
+        "right",
+    ]
+    assert all(field.get("position") is None for field in inputs)
+    assert inputs[0].get("variables") == "x"
+    assert inputs[0].get("weight") == "3"
+    assert inputs[0].get("aria-label") == "Matrix A, prefix scalar"
+    assert inputs[-1].get("aria-label") == "Matrix A, suffix scalar"
+    assert [field.get("show-help-text") for field in inputs] == [
+        "false",
+        "false",
+        "false",
+        "false",
+        "false",
+        "true",
+    ]
+
+
+@pytest.mark.parametrize(
+    "extra,match",
+    [
+        ('position="middle"', "position"),
+        ('position="prefix"', "at most one prefix"),
+        ('answers-name="a0"', "distinct"),
+        ('formula-editor="false"', "formula-editor"),
+    ],
+)
+def test_scalar_configuration_errors(extra: str, match: str) -> None:
+    scalar = '<pl-symbolic-matrix-scalar position="prefix" answers-name="c" formula-editor="true"></pl-symbolic-matrix-scalar>'
+    if extra == 'position="prefix"':
+        source = SOURCE.replace(
+            "</pl-symbolic-matrix-input>", scalar * 2 + "</pl-symbolic-matrix-input>"
+        )
+    else:
+        source = SOURCE.replace(
+            "</pl-symbolic-matrix-input>", scalar + "</pl-symbolic-matrix-input>"
+        )
+        old = (
+            'position="prefix"'
+            if extra.startswith("position")
+            else (
+                'answers-name="c"'
+                if extra.startswith("answers-name")
+                else 'formula-editor="true"'
+            )
+        )
+        source = source.replace(old, extra, 1)
+    with pytest.raises(ValueError, match=match):
+        matrix.prepare(source, {})
+
+
+def test_scalar_uses_native_lifecycle_without_position_attribute(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    source = SOURCE.replace(
+        "</pl-symbolic-matrix-input>",
+        '<pl-symbolic-matrix-scalar position="suffix" answers-name="c" '
+        'formula-editor="true"></pl-symbolic-matrix-scalar>'
+        "</pl-symbolic-matrix-input>",
+    )
+    seen = []
+
+    def process(phase, data, context):
+        seen.append((phase, context["html"]))
+
+    monkeypatch.setattr(matrix.question_phases, "process", process)
+    data = {"options": {}}
+    for phase in ["prepare", "parse", "grade", "test"]:
+        getattr(matrix, phase)(source, data)
+    assert [phase for phase, _ in seen] == ["prepare", "parse", "grade", "test"]
+    for _, markup in seen:
+        scalar = lxml.html.fragment_fromstring(markup)
+        assert scalar.tag == "pl-symbolic-input"
+        assert scalar.get("answers-name") == "c"
+        assert scalar.get("position") is None
+
+
 @pytest.mark.parametrize("rows,columns", [(1, 4), (4, 1), (2, 2)])
 @pytest.mark.parametrize(
     "brackets", ["square", "round", "angle", "bar", "barbar", "none"]

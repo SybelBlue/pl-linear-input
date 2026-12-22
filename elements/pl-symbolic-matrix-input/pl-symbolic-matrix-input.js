@@ -7,7 +7,7 @@ window.PLSymbolicMatrixInput = function (id) {
   // Bootstrap removes title when it initializes the native popover. Select
   // its stable data attribute instead, and preserve the existing button.
   const button = matrix?.querySelector(
-    '.pl-symbolic-matrix-input-cell:last-child .pl-symbolic-input > button[data-bs-toggle="popover"]',
+    '.pl-symbolic-matrix-input-help-source .pl-symbolic-input > button[data-bs-toggle="popover"]',
   );
   if (slot && button) {
     button.classList.add('pl-symbolic-matrix-input-help');
@@ -16,7 +16,7 @@ window.PLSymbolicMatrixInput = function (id) {
   }
 
   const keyboardButton = matrix.querySelector('.pl-symbolic-matrix-input-keyboard');
-  const fields = matrix.querySelectorAll('.pl-symbolic-matrix-input-cell math-field');
+  const fields = matrix.querySelectorAll('.pl-symbolic-matrix-input-body math-field');
   if (!keyboardButton || fields.length === 0) return;
 
   let activeField = fields[0];
