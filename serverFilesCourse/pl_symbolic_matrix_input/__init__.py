@@ -5,13 +5,60 @@ from __future__ import annotations
 import re
 from collections.abc import Sequence
 from html import escape
-from typing import Any, Literal, TypeGuard
+from typing import Any, Literal, TypedDict, TypeGuard
 
 import numpy as np
 import prairielearn as pl
+import prairielearn.sympy_utils as psu
 import sympy as sp
 
-type MatrixOutput = sp.MatrixBase | np.ndarray | list[list[sp.Expr]]
+
+class SymbolicMatrixJson(TypedDict):
+    """Version 1 JSON representation of a symbolic matrix."""
+
+    _type: Literal["symbolic_matrix"]
+    _version: Literal[1]
+    _shape: list[int]
+    _value: list[list[psu.SympyJson]]
+
+
+type MatrixOutput = (
+    sp.MatrixBase | np.ndarray | list[list[sp.Expr]] | SymbolicMatrixJson
+)
+
+
+def is_symbolic_matrix_json(value: object) -> TypeGuard[SymbolicMatrixJson]:
+    """Check the version 1 JSON structure; decoding validates the expressions."""
+    if (
+        not isinstance(value, dict)
+        or set(value) != {"_type", "_version", "_shape", "_value"}
+        or value.get("_type") != "symbolic_matrix"
+        or type(value.get("_version")) is not int
+        or value["_version"] != 1
+    ):
+        return False
+    shape = value["_shape"]
+    if (
+        not isinstance(shape, list)
+        or len(shape) != 2
+        or any(type(dimension) is not int or dimension < 1 for dimension in shape)
+    ):
+        return False
+    rows = value["_value"]
+    return (
+        isinstance(rows, list)
+        and len(rows) == shape[0]
+        and all(
+            isinstance(row, list)
+            and len(row) == shape[1]
+            and all(
+                psu.is_sympy_json(entry)
+                and all(isinstance(name, str) for name in entry["_variables"])
+                for entry in row
+            )
+            for row in rows
+        )
+    )
 
 
 def _html_attrs(attributes: Sequence[tuple[str, str]]) -> str:
@@ -70,6 +117,76 @@ def _expression(value: object, row: int, column: int) -> sp.Expr:
     return expression
 
 
+def matrix_to_json(
+    value: object,
+    *,
+    vector_orientation: Literal["row", "column"] = "column",
+) -> SymbolicMatrixJson:
+    """Encode a matrix as versioned JSON with one native SymPy value per cell."""
+    if vector_orientation not in {"row", "column"}:
+        raise ValueError("vector_orientation must be 'row' or 'column'.")
+    rows = _rows(value, vector_orientation)
+    encoded = [
+        [
+            pl.sympy_to_json(_expression(entry, row_index, column_index))
+            for column_index, entry in enumerate(row, start=1)
+        ]
+        for row_index, row in enumerate(rows, start=1)
+    ]
+    return {
+        "_type": "symbolic_matrix",
+        "_version": 1,
+        "_shape": [len(rows), len(rows[0])],
+        "_value": encoded,
+    }
+
+
+def json_to_matrix(value: object) -> sp.Matrix:
+    """Validate and decode a version 1 symbolic matrix JSON value."""
+    if not isinstance(value, dict):
+        raise TypeError("Symbolic matrix JSON must be a dictionary.")
+    if value.get("_type") != "symbolic_matrix":
+        raise ValueError('Symbolic matrix JSON must have _type "symbolic_matrix".')
+    if type(value.get("_version")) is not int or value["_version"] != 1:
+        raise ValueError("Symbolic matrix JSON must have _version 1.")
+    if set(value) != {"_type", "_version", "_shape", "_value"}:
+        raise ValueError("Symbolic matrix JSON has unexpected fields.")
+    shape = value["_shape"]
+    if (
+        not isinstance(shape, list)
+        or len(shape) != 2
+        or any(type(dimension) is not int or dimension < 1 for dimension in shape)
+    ):
+        raise ValueError("Symbolic matrix JSON must have a positive 2D shape.")
+    rows = value["_value"]
+    if (
+        not isinstance(rows, list)
+        or len(rows) != shape[0]
+        or any(not isinstance(row, list) or len(row) != shape[1] for row in rows)
+    ):
+        raise ValueError("Symbolic matrix JSON value does not match its shape.")
+
+    decoded: list[list[sp.Expr]] = []
+    for row_index, row in enumerate(rows, start=1):
+        decoded_row = []
+        for column_index, entry in enumerate(row, start=1):
+            if not psu.is_sympy_json(entry) or not all(
+                isinstance(name, str) for name in entry["_variables"]
+            ):
+                raise ValueError(
+                    f"Invalid matrix entry at row {row_index}, column {column_index}."
+                )
+            try:
+                expression = pl.json_to_sympy(entry)
+                decoded_row.append(_expression(expression, row_index, column_index))
+            except (TypeError, ValueError, psu.BaseSympyError) as exc:
+                raise ValueError(
+                    f"Invalid matrix entry at row {row_index}, column {column_index}."
+                ) from exc
+        decoded.append(decoded_row)
+    return sp.Matrix(decoded)
+
+
 def set_matrix_answer(
     data: pl.QuestionData,
     name: str,
@@ -80,9 +197,10 @@ def set_matrix_answer(
     """Publish one matrix answer as native symbolic cells and rendering params.
 
     A one-dimensional sequence becomes a column vector unless ``vector_orientation``
-    is ``"row"``. Two-dimensional inputs retain their shape. Question templates
-    should iterate over ``params[name].cells`` in row-major order. The ``attrs``
-    values are HTML-escaped attribute lists for triple-Mustache insertion.
+    is ``"row"``. Two-dimensional and versioned JSON inputs retain their shape.
+    Question templates should iterate over ``params[name].cells`` in row-major
+    order. The ``attrs`` values are HTML-escaped attribute lists for
+    triple-Mustache insertion.
     """
     if (
         not isinstance(name, str)
@@ -93,7 +211,10 @@ def set_matrix_answer(
         )
     if vector_orientation not in {"row", "column"}:
         raise ValueError("vector_orientation must be 'row' or 'column'.")
-    rows = _rows(value, vector_orientation)
+    rows = _rows(
+        json_to_matrix(value) if isinstance(value, dict) else value,
+        vector_orientation,
+    )
     params = data["params"]
     answers = data["correct_answers"]
     if name in params:
@@ -136,6 +257,7 @@ def set_matrix_answer(
             )
 
     params[name] = {
+        "_version": 1,
         "rows": len(rows),
         "columns": len(rows[0]),
         "attrs": _html_attrs(
@@ -151,7 +273,7 @@ def get_matrix_answer(
     name: str,
     *,
     source: Literal["submitted_answers", "correct_answers"] = "submitted_answers",
-    output: Literal["sympy", "numpy", "list"] = "sympy",
+    output: Literal["sympy", "numpy", "list", "json"] = "sympy",
 ) -> MatrixOutput | None:
     """Rebuild a matrix from cell answers, or return ``None`` if incomplete.
 
@@ -160,13 +282,17 @@ def get_matrix_answer(
     """
     if source not in {"submitted_answers", "correct_answers"}:
         raise ValueError("source must be 'submitted_answers' or 'correct_answers'.")
-    if output not in {"sympy", "numpy", "list"}:
-        raise ValueError("output must be 'sympy', 'numpy', or 'list'.")
+    if output not in {"sympy", "numpy", "list", "json"}:
+        raise ValueError("output must be 'sympy', 'numpy', 'list', or 'json'.")
     metadata = data["params"].get(name)
     if metadata is None:
         raise ValueError(f"No matrix params found for {name!r}.")
     if not isinstance(metadata, dict):
         raise TypeError(f"Invalid matrix params for {name!r}.")
+    if "_version" in metadata and (
+        type(metadata["_version"]) is not int or metadata["_version"] != 1
+    ):
+        raise ValueError(f"Unsupported matrix params version for {name!r}.")
     rows = metadata.get("rows")
     columns = metadata.get("columns")
     cells = metadata.get("cells")
@@ -202,7 +328,16 @@ def get_matrix_answer(
         return nested
     if output == "numpy":
         return np.array(nested, dtype=object)
+    if output == "json":
+        return matrix_to_json(nested)
     return sp.Matrix(nested)
 
 
-__all__ = ["get_matrix_answer", "set_matrix_answer"]
+__all__ = [
+    "SymbolicMatrixJson",
+    "get_matrix_answer",
+    "is_symbolic_matrix_json",
+    "json_to_matrix",
+    "matrix_to_json",
+    "set_matrix_answer",
+]

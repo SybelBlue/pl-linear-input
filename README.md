@@ -72,10 +72,11 @@ graders can continue to accept alternative vectors or matrices across entries.
 
 ### Generate an answer grid from Python
 
-`set_matrix_answer` accepts a rectangular nested sequence, a SymPy matrix, or
-a one- or two-dimensional NumPy array. A one-dimensional sequence becomes a
-column vector; pass `vector_orientation="row"` for a row vector. It writes one
-native symbolic answer per cell and places only shape and input metadata in
+`set_matrix_answer` accepts a rectangular nested sequence, a SymPy matrix, a
+one- or two-dimensional NumPy array, or the versioned symbolic matrix JSON
+format described below. A one-dimensional sequence becomes a column vector;
+pass `vector_orientation="row"` for a row vector. It writes one native symbolic
+answer per cell and places versioned shape and input metadata in
 `data["params"]`. It also provides escaped attribute strings for compact
 question templates:
 
@@ -111,8 +112,42 @@ using this compact form; PrairieLearn still validates the rendered element.
 For custom grading, `get_matrix_answer(data, "A")` reconstructs the parsed
 submission as a SymPy matrix. It returns `None` if any cell is missing or has
 a native format error. Pass `source="correct_answers"` to read the reference,
-or `output="numpy"` (object dtype) or `output="list"` (nested lists) for another
-shape-preserving representation. Other symbolic inputs remain separate answers.
+or `output="numpy"` (object dtype), `output="list"` (nested lists), or
+`output="json"` for a JSON-safe, shape-preserving representation. Other symbolic
+inputs remain separate answers.
+
+The helper's `SymbolicMatrixJson` format is a standalone matrix value, suitable
+for storing or exchanging as JSON. Version 1 has this shape; each entry is
+PrairieLearn's native symbolic JSON value, which preserves variables, symbol
+assumptions, and custom functions:
+
+```json
+{
+  "_type": "symbolic_matrix",
+  "_version": 1,
+  "_shape": [1, 2],
+  "_value": [
+    [
+      {"_type": "sympy", "_value": "x", "_variables": ["x"]},
+      {"_type": "sympy", "_value": "2", "_variables": []}
+    ]
+  ]
+}
+```
+
+Use `matrix_to_json(value, vector_orientation="column")` to encode a Python
+matrix or sequence, and `json_to_matrix(value)` to validate and decode version 1
+as a SymPy matrix. `is_symbolic_matrix_json(value)` checks the tag, version,
+shape, and cell JSON structure without parsing the expressions. `set_matrix_answer`
+also accepts the encoded value, retaining its shape.
+`get_matrix_answer(data, "A", output="json")` builds it from the
+native per-cell answers and returns `None` for incomplete submissions. The
+helper does not automatically add a grouped answer to `correct_answers` or
+`submitted_answers`; cells remain the grading units. PrairieLearn's generic
+`pl.from_json` does not recognize this custom outer type, so use
+`json_to_matrix` to decode it. Matrix rendering metadata under `params[name]`
+has `_version: 1`; the getter also reads metadata generated before that field
+was added.
 
 `rows`, `columns`, and a plain-language `aria-label` are required. `label` is
 optional text, with inline MathJax supported. `suffix` adds text or inline math
