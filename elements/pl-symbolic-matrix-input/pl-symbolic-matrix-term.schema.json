@@ -1,0 +1,22 @@
+{
+  "$schema": "http://json-schema.org/draft-06/schema#",
+  "type": "object",
+  "required": ["position", "operation", "value-type", "answers-name", "formula-editor"],
+  "description": "An editable scalar or linear expression of vector variables next to the matrix. Vector terms can only be added to a row or column vector. Native pl-symbolic-input attributes are validated by PrairieLearn during prepare.",
+  "properties": {
+    "position": { "type": "string", "enum": ["prefix", "suffix"] },
+    "operation": { "type": "string", "enum": ["add", "multiply"] },
+    "value-type": { "type": "string", "enum": ["scalar", "vector"] },
+    "answers-name": { "type": "string", "pattern": "\\S" },
+    "formula-editor": { "enum": ["true"] },
+    "aria-label": { "type": "string" },
+    "variables": { "type": "string" },
+    "vector-variables": { "type": "string", "description": "Comma-separated vector symbols. Defaults to all names in variables; specify this when scalar coefficients such as t also appear." },
+    "correct-answer": { "type": "string" },
+    "initial-value": { "type": "string", "description": "Defaults to 0 for an additive scalar or 1 for a multiplicative scalar; vector terms are blank by default." },
+    "placeholder": { "type": "string" },
+    "size": { "type": "integer", "minimum": 1 },
+    "weight": { "type": "integer" }
+  },
+  "additionalProperties": true
+}

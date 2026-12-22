@@ -288,8 +288,73 @@ def test_authored_scalar_initial_value_overrides_operation_identity() -> None:
     scalar = rendered.xpath('.//pl-symbolic-input[@answers-name="c"]')[0]
     assert scalar.get("initial-value") == "7"
     parsed = matrix._Config.parse(source)
-    assert parsed.suffix_scalar is not None
-    assert parsed.suffix_scalar.native_element().get("initial-value") == "7"
+    assert parsed.suffix_term is not None
+    assert parsed.suffix_term.native_element().get("initial-value") == "7"
+
+
+def test_vector_term_renders_as_blank_native_input() -> None:
+    source = SOURCE.replace(
+        "</pl-symbolic-matrix-input>",
+        '<pl-symbolic-matrix-term position="suffix" operation="add" '
+        'value-type="vector" answers-name="point" formula-editor="true" '
+        'variables="P"></pl-symbolic-matrix-term>'
+        "</pl-symbolic-matrix-input>",
+    ).replace('rows="2" columns="2"', 'rows="1" columns="4"')
+    rendered = lxml.html.fragment_fromstring(matrix.render(source, {}))
+    point = rendered.xpath('.//pl-symbolic-input[@answers-name="point"]')[0]
+    assert point.get("initial-value") is None
+    assert point.get("value-type") is None
+    assert point.get("position") is None
+    assert point.get("operation") is None
+    assert point.get("aria-label") == "Matrix A, suffix vector"
+
+
+@pytest.mark.parametrize(
+    "attributes,match",
+    [
+        ('value-type="vector" operation="multiply" variables="P"', "must use"),
+        (
+            'value-type="vector" operation="add" variables="P,t" vector-variables="Q"',
+            "vector-variables",
+        ),
+        (
+            'value-type="vector" operation="add" variables="P,P"',
+            "distinct",
+        ),
+        ('value-type="vector" operation="add" variables=""', "vector variables"),
+    ],
+)
+def test_vector_term_rejects_invalid_configuration(attributes: str, match: str) -> None:
+    source = SOURCE.replace(
+        "</pl-symbolic-matrix-input>",
+        f'<pl-symbolic-matrix-term position="suffix" {attributes} '
+        'answers-name="point" formula-editor="true"></pl-symbolic-matrix-term>'
+        "</pl-symbolic-matrix-input>",
+    )
+    with pytest.raises(ValueError, match=match):
+        matrix._Config.parse(source)
+
+
+def test_scalar_alias_rejects_value_type() -> None:
+    source = SOURCE.replace(
+        "</pl-symbolic-matrix-input>",
+        '<pl-symbolic-matrix-scalar position="suffix" operation="add" '
+        'value-type="vector" answers-name="point" formula-editor="true">'
+        "</pl-symbolic-matrix-scalar></pl-symbolic-matrix-input>",
+    )
+    with pytest.raises(ValueError, match="pl-symbolic-matrix-term"):
+        matrix._Config.parse(source)
+
+
+def test_vector_term_requires_vector_shaped_matrix() -> None:
+    source = SOURCE.replace(
+        "</pl-symbolic-matrix-input>",
+        '<pl-symbolic-matrix-term position="suffix" operation="add" '
+        'value-type="vector" answers-name="point" formula-editor="true" '
+        'variables="P"></pl-symbolic-matrix-term></pl-symbolic-matrix-input>',
+    )
+    with pytest.raises(ValueError, match="one-row or one-column"):
+        matrix._Config.parse(source)
 
 
 def test_scalar_uses_native_lifecycle_without_position_attribute(

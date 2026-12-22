@@ -39,6 +39,21 @@ def scalar_source(
     return markup.replace(needle, scalar + needle, 1)
 
 
+def vector_term_source(
+    method: str, *, variables: str = "P,R,t", vector_variables: str = "P,R"
+) -> str:
+    markup = source(method, 2)
+    term = (
+        '<pl-symbolic-matrix-term position="suffix" operation="add" '
+        f'value-type="vector" answers-name="point" formula-editor="true" '
+        f'variables="{variables}" vector-variables="{vector_variables}">'
+        "</pl-symbolic-matrix-term>"
+    )
+    return markup.replace(
+        "</pl-symbolic-matrix-input>", term + "</pl-symbolic-matrix-input>"
+    )
+
+
 def dual_scalar_source(method: str, left_operation: str, right_operation: str) -> str:
     return scalar_source(method, operation=left_operation).replace(
         "</pl-symbolic-matrix-input>",
@@ -173,6 +188,95 @@ def test_additive_scalar_broadcasts_to_every_entry(
         partial_scores={name: {"score": 0, "weight": 1} for name in reference},
     )
     matrix.grade(scalar_source("total", suffix=suffix, operation="add"), data)
+    assert all(part["score"] == 1 for part in data["partial_scores"].values())
+
+
+@pytest.mark.parametrize(
+    "method,correct_point,submitted_point,correct_cells,submitted_cells,expected",
+    [
+        ("total", "P", "P", [2, 4], [1, 2], 0),
+        ("total", "P", "R", [1, 2], [1, 2], 0),
+        ("total", "P + t*R", "t*R + P", [1, 2], [1, 2], 1),
+        ("total", "P + t*R", "P + (t+1)*R", [1, 2], [1, 2], 0),
+        ("colinear", "P", "2*P", [1, 2], [2, 4], 1),
+        ("colinear", "P", "P", [1, 2], [2, 4], 0),
+    ],
+)
+def test_vector_term_grades_result(
+    monkeypatch: pytest.MonkeyPatch,
+    method: str,
+    correct_point: str,
+    submitted_point: str,
+    correct_cells: list[int],
+    submitted_cells: list[int],
+    expected: int,
+) -> None:
+    monkeypatch.setattr(matrix, "_native_cells", lambda *args: None)
+    correct = {"point": symbolic([correct_point])["a0"], **symbolic(correct_cells)}
+    submitted = {
+        "point": symbolic([submitted_point])["a0"],
+        **symbolic(submitted_cells),
+    }
+    data = question_data(
+        correct_answers=correct,
+        submitted_answers=submitted,
+        partial_scores={name: {"score": 0, "weight": 1} for name in correct},
+    )
+    matrix.grade(vector_term_source(method), data)
+    assert all(part["score"] == expected for part in data["partial_scores"].values())
+
+
+@pytest.mark.parametrize("expression", ["P*R", "P+1", "sin(P)"])
+def test_vector_term_rejects_nonlinear_or_scalar_offsets(
+    monkeypatch: pytest.MonkeyPatch, expression: str
+) -> None:
+    monkeypatch.setattr(matrix, "_native_cells", lambda *args: None)
+    correct = {"point": symbolic(["P"])["a0"], **symbolic([1, 2])}
+    submitted = {"point": symbolic([expression])["a0"], **symbolic([1, 2])}
+    data = question_data(
+        correct_answers=correct,
+        submitted_answers=submitted,
+        partial_scores={name: {"score": 1, "weight": 1} for name in correct},
+    )
+    matrix.grade(vector_term_source("total"), data)
+    assert all(part["score"] == 0 for part in data["partial_scores"].values())
+
+
+def test_total_combines_vector_terms_across_both_sides(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(matrix, "_native_cells", lambda *args: None)
+    markup = source("total", 2)
+    prefix = (
+        '<pl-symbolic-matrix-term position="prefix" operation="add" '
+        'value-type="vector" answers-name="left" formula-editor="true" '
+        'variables="P,R,t" vector-variables="P,R"></pl-symbolic-matrix-term>'
+    )
+    suffix = prefix.replace('position="prefix"', 'position="suffix"').replace(
+        'answers-name="left"', 'answers-name="right"'
+    )
+    markup = markup.replace(
+        "<pl-symbolic-matrix-cell", prefix + "<pl-symbolic-matrix-cell", 1
+    )
+    markup = markup.replace(
+        "</pl-symbolic-matrix-input>", suffix + "</pl-symbolic-matrix-input>"
+    )
+    correct = {
+        "left": symbolic(["P"])["a0"],
+        "right": symbolic(["t*R"])["a0"],
+        **symbolic([1, 2]),
+    }
+    submitted = {
+        "left": symbolic(["P+t*R"])["a0"],
+        "right": symbolic([0])["a0"],
+        **symbolic([1, 2]),
+    }
+    data = question_data(
+        correct_answers=correct,
+        submitted_answers=submitted,
+        partial_scores={name: {"score": 0, "weight": 1} for name in correct},
+    )
+    matrix.grade(markup, data)
     assert all(part["score"] == 1 for part in data["partial_scores"].values())
 
 

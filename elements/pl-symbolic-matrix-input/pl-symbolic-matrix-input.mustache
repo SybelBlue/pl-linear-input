@@ -18,10 +18,10 @@
       {{#latex_leader}}
         <span class="pl-symbolic-matrix-input-latex-leader">\({{latex_leader}}\)</span>
       {{/latex_leader}}
-      {{#prefix_scalar}}
+      {{#prefix_term}}
         <span class="pl-symbolic-matrix-input-scalar{{#help_source}} pl-symbolic-matrix-input-help-source{{/help_source}}" style="min-width: {{min_width}}">{{{input}}}</span>
         {{#add}}<span class="pl-symbolic-matrix-input-operator">+</span>{{/add}}
-      {{/prefix_scalar}}
+      {{/prefix_term}}
       <span class="pl-symbolic-matrix-input-matrix brackets-{{brackets}}">
         <span class="pl-symbolic-matrix-input-bracket bracket-left" aria-hidden="true"></span>
         <span class="pl-symbolic-matrix-input-grid" style="grid-template-columns: {{grid_columns}}">
@@ -31,10 +31,10 @@
         </span>
         <span class="pl-symbolic-matrix-input-bracket bracket-right" aria-hidden="true"></span>
       </span>
-      {{#suffix_scalar}}
+      {{#suffix_term}}
         {{#add}}<span class="pl-symbolic-matrix-input-operator">+</span>{{/add}}
         <span class="pl-symbolic-matrix-input-scalar pl-symbolic-matrix-input-help-source" style="min-width: {{min_width}}">{{{input}}}</span>
-      {{/suffix_scalar}}
+      {{/suffix_term}}
       {{#latex_follower}}
         <span class="pl-symbolic-matrix-input-latex-follower">\({{latex_follower}}\)</span>
       {{/latex_follower}}

@@ -75,12 +75,40 @@ graders can continue to accept alternative vectors or matrices across entries.
 </pl-symbolic-matrix-input>
 ```
 
-To add editable scalars, place up to one
-`pl-symbolic-matrix-scalar position="prefix"` and one
-`pl-symbolic-matrix-scalar position="suffix"` among the children. Each scalar
-requires `operation="add"` or `operation="multiply"`, uses native
-`pl-symbolic-input` settings, and needs its own distinct `answers-name` and
-`formula-editor="true"`:
+To add an editable term before or after a vector, place up to one
+`pl-symbolic-matrix-term position="prefix"` and one with `position="suffix"`
+among the children. Set `value-type="vector"` for a vector expression such as
+`P`, `P+Q`, or `t*P`, or `value-type="scalar"` for an ordinary symbolic
+expression. A vector term requires `operation="add"` and a one-row or
+one-column matrix. A scalar term accepts `operation="add"` or
+`operation="multiply"`. Every term has its own `answers-name`,
+`formula-editor="true"`, and native `pl-symbolic-input` settings. For example,
+the position vector of a line through the symbolic point `P` can be entered
+as `t[d] + P`:
+
+```html
+<pl-symbolic-matrix-input aria-label="Position vector" rows="3" columns="1" grading-method="total">
+  <pl-symbolic-matrix-term position="prefix" value-type="scalar" operation="multiply" answers-name="parameter" formula-editor="true" variables="t"></pl-symbolic-matrix-term>
+  <pl-symbolic-matrix-cell answers-name="dx" formula-editor="true"></pl-symbolic-matrix-cell>
+  <pl-symbolic-matrix-cell answers-name="dy" formula-editor="true"></pl-symbolic-matrix-cell>
+  <pl-symbolic-matrix-cell answers-name="dz" formula-editor="true"></pl-symbolic-matrix-cell>
+  <pl-symbolic-matrix-term position="suffix" value-type="vector" operation="add" answers-name="point" formula-editor="true" variables="P"></pl-symbolic-matrix-term>
+</pl-symbolic-matrix-input>
+```
+
+The vector field accepts linear combinations of vector symbols. Each symbol's
+coordinates are treated as independent when comparing results. For example,
+`P + t[2,-1,3]` matches `P + 2t[1,-1/2,3/2]` under `total` grading. A different
+symbol such as `Q` does not represent the same point. Declare the symbols in
+`variables`; by default, all of them are vector symbols. When a vector
+expression also contains scalar coefficients, list only its vector symbols in
+`vector-variables`, for example `variables="P,Q,t" vector-variables="P,Q"` for
+`P+t*Q`. A vector term cannot contain products of vector symbols or a nonzero
+scalar offset. It starts blank unless an `initial-value` is provided.
+
+The existing `pl-symbolic-matrix-scalar` tag remains available as a scalar
+term. It requires `operation="add"` or `operation="multiply"` and behaves
+like `pl-symbolic-matrix-term value-type="scalar"`:
 
 ```html
 <pl-symbolic-matrix-input
@@ -157,7 +185,7 @@ a native format error. Pass `source="correct_answers"` to read the reference,
 or `output="numpy"` (object dtype) or `output="list"` (nested lists) for another
 shape-preserving representation. Other symbolic inputs remain separate answers.
 
-This displays `left + [v] right`. Addition applies to every entry; multiplication
+This displays `left + [v] right`. Scalar addition applies to every entry; multiplication
 is shown by juxtaposition. Ordinary precedence applies, so each resulting
 entry is `left + (entry × right)` in this example. With two additive scalars,
 each entry is `left + entry + right`. Additive scalar inputs start at `0` and
@@ -170,7 +198,7 @@ after the grid. Like `pl-symbolic-input`, `display="inline"` is the default;
 it keeps the control compact so it can flow within a paragraph. Set
 `display="block"` to stretch the control across the available width on its own
 line, sharing that space among the grid columns. The question panel
-uses one input group with a leading label, any scalars, the matrix, a
+uses one input group with a leading label, any terms, the matrix, a
 suffix, one shared keyboard button, and a final native symbolic help button.
 The keyboard edits the most recently focused field, or the first field before
 any is focused. Individual keyboard buttons are hidden, and the shared button
@@ -180,12 +208,12 @@ at the tail, with the keyboard above help. A single-field grid keeps the
 buttons side by side.
 
 Use `latex-leader` and `latex-follower` to display math before and after the
-bracketed matrix, outside any editable scalars and inside the input
+bracketed matrix, outside any editable terms and inside the input
 border. Each optional attribute
 takes raw LaTeX without math delimiters. For example, `latex-leader="2"`
 and `latex-follower="\lambda"` display `2[matrix]λ`.
 These expressions appear in the question, submission, and correct-answer panels.
-These static expressions are display-only. Editable scalars have their
+These static expressions are display-only. Editable terms have their
 own submitted answers and contribute to grading.
 
 For several inline matrices, use a wrapping row such as
@@ -238,19 +266,19 @@ Set `grading-method` on the matrix:
 
 | Method                | Behavior                                                                                                                                                 |
 | --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `component` (default) | Native symbolic equivalence for each scalar and matrix cell; partial credit follows their weights.                                                       |
-| `exact`               | Full credit only when every scalar and matrix cell matches its own answer; otherwise zero.                                                               |
-| `total`               | Full credit when the product of the scalar factors and matrix matches the expected product; otherwise zero. Different factorizations are accepted.       |
-| `colinear`            | Full credit when the resulting product is a nonzero scalar multiple of the expected vector or matrix; otherwise zero. Entries remain in fixed positions. |
+| `component` (default) | Native symbolic equivalence for each term and matrix cell; partial credit follows their weights.                                                         |
+| `exact`               | Full credit only when every term and matrix cell matches its own answer; otherwise zero.                                                                 |
+| `total`               | Full credit when the resulting vector or matrix matches the expected result after term additions and multiplications; otherwise zero.                    |
+| `colinear`            | Full credit when the resulting vector or matrix is a nonzero scalar multiple of the expected result; otherwise zero. Entries remain in fixed positions. |
 
 The matrix shows one weighted score badge at the end of the flow in question
 and submission panels. Individual cell score badges are always hidden. The
 correct-answer panel and an ungraded matrix show no score badge.
 
-Managed cells and scalars delegate preparation, parsing, grading, and
+Managed cells and terms delegate preparation, parsing, grading, and
 test generation to PrairieLearn's native symbolic input. The matrix applies
 `exact`, `total`, or `colinear` grading after those native grades are complete,
-retaining their weights. Without scalars, `total` keeps its previous
+retaining their weights. Without terms, `total` keeps its previous
 all-cells-correct behavior. A zero result matches another zero result under
 `total` or `colinear`.
 For `colinear`, zero submissions do not match nonzero references; an exactly

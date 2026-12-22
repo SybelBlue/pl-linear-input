@@ -31,13 +31,18 @@ DISPLAY_DEFAULT = "inline"
 BRACKETS_DEFAULT = "square"
 
 
-class _ScalarOperation(Enum):
+class _TermOperation(Enum):
     ADD = "add"
     MULTIPLY = "multiply"
 
     @property
     def identity(self) -> str:
-        return "0" if self is _ScalarOperation.ADD else "1"
+        return "0" if self is _TermOperation.ADD else "1"
+
+
+class _TermValueType(Enum):
+    SCALAR = "scalar"
+    VECTOR = "vector"
 
 
 class _GradingMethod(Enum):
@@ -93,20 +98,44 @@ class _CellConfig:
 
 
 @dataclass(frozen=True, slots=True)
-class _ScalarConfig:
+class _TermConfig:
     element: lxml.html.HtmlElement
 
     @classmethod
-    def parse(cls, element: lxml.html.HtmlElement) -> _ScalarConfig:
+    def parse(cls, element: lxml.html.HtmlElement) -> _TermConfig:
         _validate_child(element)
-        scalar = cls(element)
-        if scalar.position not in {"prefix", "suffix"}:
-            raise ValueError("Scalar position must be prefix or suffix.")
+        term = cls(element)
+        if term.position not in {"prefix", "suffix"}:
+            raise ValueError("Term position must be prefix or suffix.")
         try:
-            _ = scalar.operation
+            operation = term.operation
         except ValueError as exc:
-            raise ValueError(f"Scalar operation: {exc}") from exc
-        return scalar
+            raise ValueError(f"Term operation: {exc}") from exc
+        try:
+            value_type = term.value_type
+        except ValueError as exc:
+            raise ValueError(f"Term value-type: {exc}") from exc
+        if (
+            element.tag == "pl-symbolic-matrix-scalar"
+            and "value-type" in element.attrib
+        ):
+            raise ValueError("Use pl-symbolic-matrix-term for value-type.")
+        if value_type is _TermValueType.VECTOR and operation is not _TermOperation.ADD:
+            raise ValueError('A vector term must use operation="add".')
+        if value_type is _TermValueType.VECTOR:
+            names = term.vector_variable_names
+            if not names:
+                raise ValueError("A vector term needs vector variables.")
+            if len(names) != len(set(names)):
+                raise ValueError("Vector variables must be distinct.")
+            variables = psu.get_items_list(
+                pl.get_string_attrib(element, "variables", None)
+            )
+            if not set(names).issubset(variables):
+                raise ValueError("vector-variables must also appear in variables.")
+        elif "vector-variables" in element.attrib:
+            raise ValueError("vector-variables is only for vector terms.")
+        return term
 
     @property
     def name(self) -> str:
@@ -121,8 +150,25 @@ class _ScalarConfig:
         return pl.get_string_attrib(self.element, "position", "")
 
     @property
-    def operation(self) -> _ScalarOperation:
-        return pl.get_enum_attrib(self.element, "operation", _ScalarOperation)
+    def operation(self) -> _TermOperation:
+        return pl.get_enum_attrib(self.element, "operation", _TermOperation)
+
+    @property
+    def value_type(self) -> _TermValueType:
+        if self.element.tag == "pl-symbolic-matrix-scalar":
+            return _TermValueType.SCALAR
+        return pl.get_enum_attrib(self.element, "value-type", _TermValueType)
+
+    @property
+    def vector_variable_names(self) -> tuple[str, ...]:
+        declared = pl.get_string_attrib(self.element, "vector-variables", None)
+        if declared is None:
+            declared = pl.get_string_attrib(self.element, "variables", None)
+        return tuple(name for name in psu.get_items_list(declared) if name)
+
+    @property
+    def vector_symbols(self) -> tuple[sp.Symbol, ...]:
+        return tuple(sp.Symbol(name) for name in self.vector_variable_names)
 
     @property
     def weight(self) -> int:
@@ -130,11 +176,16 @@ class _ScalarConfig:
 
     def native_element(self) -> lxml.html.HtmlElement:
         native = deepcopy(self.element)
-        if "initial-value" not in native.attrib:
+        if (
+            self.value_type is _TermValueType.SCALAR
+            and "initial-value" not in native.attrib
+        ):
             native.set("initial-value", self.operation.identity)
         native.tag = "pl-symbolic-input"
         native.attrib.pop("position", None)
         native.attrib.pop("operation", None)
+        native.attrib.pop("value-type", None)
+        native.attrib.pop("vector-variables", None)
         return native
 
 
@@ -144,8 +195,8 @@ class _Config:
     rows: int
     columns: int
     cells: tuple[_CellConfig, ...]
-    prefix_scalar: _ScalarConfig | None
-    suffix_scalar: _ScalarConfig | None
+    prefix_term: _TermConfig | None
+    suffix_term: _TermConfig | None
 
     @classmethod
     def parse(cls, element_html: str) -> _Config:
@@ -196,28 +247,37 @@ class _Config:
                 "pl-symbolic-input",
                 "pl-symbolic-matrix-cell",
                 "pl-symbolic-matrix-scalar",
+                "pl-symbolic-matrix-term",
             }
             for child in children
         ):
             raise ValueError(
-                "Only pl-symbolic-input, pl-symbolic-matrix-cell, or pl-symbolic-matrix-scalar children are allowed."
+                "Only pl-symbolic-input, pl-symbolic-matrix-cell, pl-symbolic-matrix-scalar, or pl-symbolic-matrix-term children are allowed."
             )
-        fields: list[_CellConfig | _ScalarConfig] = []
+        fields: list[_CellConfig | _TermConfig] = []
         cells: list[_CellConfig] = []
-        prefix_scalar: _ScalarConfig | None = None
-        suffix_scalar: _ScalarConfig | None = None
+        prefix_term: _TermConfig | None = None
+        suffix_term: _TermConfig | None = None
         for child in children:
-            if child.tag == "pl-symbolic-matrix-scalar":
-                scalar = _ScalarConfig.parse(child)
-                if scalar.position == "prefix":
-                    if prefix_scalar is not None:
-                        raise ValueError("Supply at most one prefix scalar.")
-                    prefix_scalar = scalar
+            if child.tag in {"pl-symbolic-matrix-scalar", "pl-symbolic-matrix-term"}:
+                term = _TermConfig.parse(child)
+                if (
+                    term.value_type is _TermValueType.VECTOR
+                    and rows > 1
+                    and columns > 1
+                ):
+                    raise ValueError(
+                        "A vector term requires a one-row or one-column matrix."
+                    )
+                if term.position == "prefix":
+                    if prefix_term is not None:
+                        raise ValueError("Supply at most one prefix term.")
+                    prefix_term = term
                 else:
-                    if suffix_scalar is not None:
-                        raise ValueError("Supply at most one suffix scalar.")
-                    suffix_scalar = scalar
-                fields.append(scalar)
+                    if suffix_term is not None:
+                        raise ValueError("Supply at most one suffix term.")
+                    suffix_term = term
+                fields.append(term)
             else:
                 cell = _CellConfig.parse(child)
                 cells.append(cell)
@@ -243,21 +303,21 @@ class _Config:
                     f"first used at child index {names[field.name]}."
                 )
             names[field.name] = index
-        return cls(element, rows, columns, tuple(cells), prefix_scalar, suffix_scalar)
+        return cls(element, rows, columns, tuple(cells), prefix_term, suffix_term)
 
     @property
-    def scalar_fields(self) -> tuple[_ScalarConfig, ...]:
+    def term_fields(self) -> tuple[_TermConfig, ...]:
         return (
-            *((self.prefix_scalar,) if self.prefix_scalar is not None else ()),
-            *((self.suffix_scalar,) if self.suffix_scalar is not None else ()),
+            *((self.prefix_term,) if self.prefix_term is not None else ()),
+            *((self.suffix_term,) if self.suffix_term is not None else ()),
         )
 
     @property
-    def fields(self) -> tuple[_CellConfig | _ScalarConfig, ...]:
+    def fields(self) -> tuple[_CellConfig | _TermConfig, ...]:
         return (
-            *((self.prefix_scalar,) if self.prefix_scalar is not None else ()),
+            *((self.prefix_term,) if self.prefix_term is not None else ()),
             *self.cells,
-            *((self.suffix_scalar,) if self.suffix_scalar is not None else ()),
+            *((self.suffix_term,) if self.suffix_term is not None else ()),
         )
 
     @property
@@ -312,7 +372,7 @@ class _Config:
 
 def _native_cells(
     phase: Literal["prepare", "parse", "grade", "test"],
-    fields: Sequence[_CellConfig | _ScalarConfig],
+    fields: Sequence[_CellConfig | _TermConfig],
     data: pl.QuestionData | pl.ElementTestData,
 ) -> None:
     """Run managed fields through PrairieLearn's own symbolic-input lifecycle.
@@ -368,13 +428,26 @@ def prepare(element_html: str, data: pl.QuestionData) -> None:
                 raise ValueError(
                     f"{method.value} grading requires a correct answer for {name}."
                 )
+            expression = _expression(cell.element, data["correct_answers"][name])
             if (
-                method in {_GradingMethod.TOTAL, _GradingMethod.COLINEAR}
-                and (config.scalar_fields or method is _GradingMethod.COLINEAR)
-                and _expression(cell.element, data["correct_answers"][name]) is None
+                isinstance(cell, _TermConfig)
+                and cell.value_type is _TermValueType.VECTOR
+                and (
+                    expression is None
+                    or _vector_components(cell, expression, len(config.cells), {})
+                    is None
+                )
             ):
                 raise ValueError(
-                    f"{method.value} grading requires finite scalar expressions."
+                    "A vector term's correct answer must be linear in its vector variables."
+                )
+            if (
+                method in {_GradingMethod.TOTAL, _GradingMethod.COLINEAR}
+                and (config.term_fields or method is _GradingMethod.COLINEAR)
+                and expression is None
+            ):
+                raise ValueError(
+                    f"{method.value} grading requires finite symbolic expressions."
                 )
 
 
@@ -414,27 +487,65 @@ def _expression(cell: lxml.html.HtmlElement, value: Any) -> sp.Expr | None:
     return expression
 
 
+def _vector_components(
+    term: _TermConfig,
+    expression: sp.Expr,
+    length: int,
+    vector_symbols: dict[sp.Symbol, tuple[sp.Dummy, ...]],
+) -> list[sp.Expr] | None:
+    symbols = term.vector_symbols
+    try:
+        polynomial = sp.Poly(expression, *symbols)
+    except sp.PolynomialError:
+        return None
+    if polynomial.total_degree() > 1 or polynomial.coeff_monomial(1) != 0:
+        return None
+    components: list[sp.Expr] = [sp.S.Zero] * length
+    for symbol in symbols:
+        coefficient = polynomial.coeff_monomial(symbol)
+        if coefficient == 0:
+            continue
+        coordinates = vector_symbols.setdefault(
+            symbol, tuple(sp.Dummy() for _ in range(length))
+        )
+        components = [
+            component + coefficient * coordinate
+            for component, coordinate in zip(components, coordinates)
+        ]
+    return components
+
+
 def _effective_vector(
     cells: Sequence[_CellConfig],
-    scalars: Sequence[_ScalarConfig],
+    terms: Sequence[_TermConfig],
     answers: dict[str, Any],
+    vector_symbols: dict[sp.Symbol, tuple[sp.Dummy, ...]],
 ) -> list[sp.Expr] | None:
     factor = sp.S.One
-    offset = sp.S.Zero
-    for scalar in scalars:
-        value = _expression(scalar.element, answers.get(scalar.name))
+    scalar_offset = sp.S.Zero
+    vector_offset: list[sp.Expr] = [sp.S.Zero] * len(cells)
+    for term in terms:
+        value = _expression(term.element, answers.get(term.name))
         if value is None:
             return None
-        if scalar.operation is _ScalarOperation.MULTIPLY:
+        if term.value_type is _TermValueType.VECTOR:
+            components = _vector_components(term, value, len(cells), vector_symbols)
+            if components is None:
+                return None
+            vector_offset = [
+                offset + component
+                for offset, component in zip(vector_offset, components)
+            ]
+        elif term.operation is _TermOperation.MULTIPLY:
             factor *= value
         else:
-            offset += value
+            scalar_offset += value
     vector = []
-    for cell in cells:
+    for cell, offset in zip(cells, vector_offset):
         value = _expression(cell.element, answers.get(cell.name))
         if value is None:
             return None
-        result = factor * value + offset
+        result = factor * value + scalar_offset + offset
         if result.has(sp.nan, sp.oo, -sp.oo, sp.zoo):
             return None
         vector.append(result)
@@ -443,12 +554,15 @@ def _effective_vector(
 
 def _result_correct(
     cells: Sequence[_CellConfig],
-    scalars: Sequence[_ScalarConfig],
+    terms: Sequence[_TermConfig],
     data: pl.QuestionData,
     method: _GradingMethod,
 ) -> bool:
-    correct = _effective_vector(cells, scalars, data["correct_answers"])
-    submitted = _effective_vector(cells, scalars, data["submitted_answers"])
+    vector_symbols: dict[sp.Symbol, tuple[sp.Dummy, ...]] = {}
+    correct = _effective_vector(cells, terms, data["correct_answers"], vector_symbols)
+    submitted = _effective_vector(
+        cells, terms, data["submitted_answers"], vector_symbols
+    )
     if correct is None or submitted is None:
         return False
     if method is _GradingMethod.TOTAL:
@@ -461,7 +575,7 @@ def _result_correct(
 
 
 def _uniform_score(
-    cells: Sequence[_CellConfig | _ScalarConfig],
+    cells: Sequence[_CellConfig | _TermConfig],
     data: pl.QuestionData | pl.ElementTestData,
     correct: bool,
 ) -> None:
@@ -488,10 +602,10 @@ def grade(element_html: str, data: pl.QuestionData) -> None:
     )
     if (
         method is _GradingMethod.COLINEAR
-        or (method is _GradingMethod.TOTAL and config.scalar_fields)
+        or (method is _GradingMethod.TOTAL and config.term_fields)
     ) and not has_format_error:
         with SignalTimeout(3) as timeout:
-            correct = _result_correct(config.cells, config.scalar_fields, data, method)
+            correct = _result_correct(config.cells, config.term_fields, data, method)
         if timeout.state == TimeoutState.TIMED_OUT:
             data["format_errors"][names[0]] = (
                 "Your answer did not converge; try simpler expressions."
@@ -509,15 +623,20 @@ def test(element_html: str, data: pl.ElementTestData) -> None:
         return
     if (
         method is _GradingMethod.COLINEAR
-        or (method is _GradingMethod.TOTAL and config.scalar_fields)
+        or (method is _GradingMethod.TOTAL and config.term_fields)
     ) and data["test_type"] == "incorrect":
+        vector_symbols: dict[sp.Symbol, tuple[sp.Dummy, ...]] = {}
         reference = _effective_vector(
-            config.cells, config.scalar_fields, data["correct_answers"]
+            config.cells, config.term_fields, data["correct_answers"], vector_symbols
         )
         reference_is_zero = reference is not None and vectors.is_zero(reference)
-        for scalar in config.scalar_fields:
-            name = scalar.name
-            data["raw_submitted_answers"][name] = scalar.operation.identity
+        for term in config.term_fields:
+            name = term.name
+            data["raw_submitted_answers"][name] = (
+                "0"
+                if term.value_type is _TermValueType.VECTOR
+                else term.operation.identity
+            )
             data["raw_submitted_answers"].pop(f"{name}-latex", None)
         for index, cell in enumerate(config.cells):
             name = cell.name
@@ -529,7 +648,7 @@ def test(element_html: str, data: pl.ElementTestData) -> None:
 
 
 def _score_badge(
-    cells: Sequence[_CellConfig | _ScalarConfig], data: pl.QuestionData
+    cells: Sequence[_CellConfig | _TermConfig], data: pl.QuestionData
 ) -> dict[str, Any] | None:
     if data.get("panel", "question") == "answer":
         return None
@@ -593,7 +712,7 @@ def render(element_html: str, data: pl.QuestionData) -> str:
         cell.set("placeholder", cell_placeholder)
         # The client moves this native popover button to the final help slot
         # after PrairieLearn finishes rendering the child controls.
-        help_source = index == len(config.cells) - 1 and config.suffix_scalar is None
+        help_source = index == len(config.cells) - 1 and config.suffix_term is None
         cell.set("show-help-text", str(show_help and help_source).lower())
         if not cell.get("aria-label", "").strip():
             cell.set(
@@ -611,26 +730,29 @@ def render(element_html: str, data: pl.QuestionData) -> str:
             }
         )
 
-    rendered_scalars = {}
-    for position, authored_scalar in (
-        ("prefix", config.prefix_scalar),
-        ("suffix", config.suffix_scalar),
+    rendered_terms = {}
+    for position, authored_term in (
+        ("prefix", config.prefix_term),
+        ("suffix", config.suffix_term),
     ):
-        if authored_scalar is None:
+        if authored_term is None:
             continue
-        scalar = authored_scalar.native_element()
-        size = pl.get_integer_attrib(scalar, "size", 8)
-        add = authored_scalar.operation is _ScalarOperation.ADD
-        scalar.set("display", "inline")
-        scalar.set("size", str(size))
-        scalar.set("show-score", "false")
+        term = authored_term.native_element()
+        size = pl.get_integer_attrib(term, "size", 8)
+        add = authored_term.operation is _TermOperation.ADD
+        term.set("display", "inline")
+        term.set("size", str(size))
+        term.set("show-score", "false")
         help_source = position == "suffix"
-        scalar.set("show-help-text", str(show_help and help_source).lower())
-        if not scalar.get("aria-label", "").strip():
-            scalar.set("aria-label", f"{accessible_label}, {position} scalar")
-        rendered_scalars[position] = {
+        term.set("show-help-text", str(show_help and help_source).lower())
+        if not term.get("aria-label", "").strip():
+            term.set(
+                "aria-label",
+                f"{accessible_label}, {position} {authored_term.value_type.value}",
+            )
+        rendered_terms[position] = {
             "min_width": f"max(6rem, {size}ch)" if question else "0",
-            "input": lxml.html.tostring(scalar, encoding="unicode", with_tail=False),
+            "input": lxml.html.tostring(term, encoding="unicode", with_tail=False),
             "help_source": help_source,
             "add": add,
         }
@@ -665,7 +787,7 @@ def render(element_html: str, data: pl.QuestionData) -> str:
                 "columns": config.columns,
                 "grid_columns": f"repeat({config.columns}, {grid_column_width})",
                 "cells": rendered_cells,
-                "prefix_scalar": rendered_scalars.get("prefix"),
-                "suffix_scalar": rendered_scalars.get("suffix"),
+                "prefix_term": rendered_terms.get("prefix"),
+                "suffix_term": rendered_terms.get("suffix"),
             },
         ).strip()
