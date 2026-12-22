@@ -1,0 +1,55 @@
+<span
+  id="{{control_id}}"
+  class="pl-linear-input{{#inline}} pl-linear-input-inline{{/inline}}{{^inline}} pl-linear-input-block{{/inline}}{{^question}} pl-linear-input-response{{/question}}"
+  role="group"
+  aria-label="{{aria_label}}"
+  {{#show_suffix}}aria-describedby="{{suffix_id}}"{{/show_suffix}}
+>
+  <span class="pl-linear-input-control{{#question}} input-group{{/question}}">
+    {{#show_label}}
+      <span class="pl-linear-input-label{{#question}} input-group-text{{/question}}" aria-hidden="true">{{label}}</span>
+    {{/show_label}}
+    <span class="pl-linear-input-body{{#question}} form-control{{/question}}">
+      {{#latex_leader}}<span class="pl-linear-input-latex-leader">\({{latex_leader}}\)</span>{{/latex_leader}}
+      {{#summands}}
+        {{#plus}}<span class="pl-linear-input-operator">+</span>{{/plus}}
+        {{#prefix}}
+          <span class="pl-linear-input-scalar{{#help_source}} pl-linear-input-help-source{{/help_source}}" style="min-width: {{min_width}}">{{{input}}}</span>
+        {{/prefix}}
+        {{#grid}}
+          <span class="pl-linear-input-matrix brackets-{{brackets}}">
+            <span class="pl-linear-input-bracket bracket-left" aria-hidden="true"></span>
+            <span class="pl-linear-input-grid" style="grid-template-columns: {{grid_columns}}">
+              {{#cells}}
+                <span class="pl-linear-input-cell{{#help_source}} pl-linear-input-help-source{{/help_source}}" style="min-width: {{min_width}}">{{{input}}}</span>
+              {{/cells}}
+            </span>
+            <span class="pl-linear-input-bracket bracket-right" aria-hidden="true"></span>
+          </span>
+        {{/grid}}
+        {{#expression}}
+          <span class="pl-linear-input-scalar{{#help_source}} pl-linear-input-help-source{{/help_source}}" style="min-width: {{min_width}}">{{{input}}}</span>
+        {{/expression}}
+        {{#suffix}}
+          <span class="pl-linear-input-scalar{{#help_source}} pl-linear-input-help-source{{/help_source}}" style="min-width: {{min_width}}">{{{input}}}</span>
+        {{/suffix}}
+      {{/summands}}
+      {{#latex_follower}}<span class="pl-linear-input-latex-follower">\({{latex_follower}}\)</span>{{/latex_follower}}
+    </span>
+    {{#show_suffix}}<span class="pl-linear-input-suffix{{#question}} input-group-text{{/question}}" id="{{suffix_id}}">{{suffix}}</span>{{/show_suffix}}
+    {{#show_actions}}
+      <span class="pl-linear-input-actions {{#stack_actions}}btn-group-vertical{{/stack_actions}}{{^stack_actions}}btn-group{{/stack_actions}}">
+        {{#show_keyboard}}<button type="button" class="btn btn-light border pl-linear-input-keyboard" aria-label="Toggle formula keyboard" aria-pressed="false"><i class="fas fa-keyboard" aria-hidden="true"></i></button>{{/show_keyboard}}
+        {{#show_help}}<span class="pl-linear-input-help-slot" aria-hidden="true"></span>{{/show_help}}
+      </span>
+    {{/show_actions}}
+    {{#score_badge}}
+      <span class="pl-linear-input-score{{#question}} input-group-text{{/question}}">
+        {{#correct}}<span class="badge text-bg-success"><i class="fas fa-check" aria-hidden="true"></i> 100%</span>{{/correct}}
+        {{#partial}}<span class="badge text-bg-warning"><i class="far fa-circle" aria-hidden="true"></i> {{partial}}%</span>{{/partial}}
+        {{#incorrect}}<span class="badge text-bg-danger"><i class="fas fa-times" aria-hidden="true"></i> 0%</span>{{/incorrect}}
+      </span>
+    {{/score_badge}}
+  </span>
+  {{#question}}<script>$(function () { window.PLLinearInput("{{control_id}}"); });</script>{{/question}}
+</span>
