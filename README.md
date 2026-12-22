@@ -19,6 +19,21 @@ the tested revision in `plvendor.lock`.
 uv run --locked pl-vendor add plutil https://github.com/SybelBlue/plutil.git serverFilesCourse/plutil --branch release
 ```
 
+To generate matrix cells and answers from Python, install the separate helper
+package from the same release branch:
+
+```toml
+[tool.pl-vendor.packages.pl-symbolic-matrix-python]
+path = "serverFilesCourse/pl_symbolic_matrix_input"
+url = "https://github.com/SybelBlue/pl-symbolic-matrix-input.git"
+branch = "release"
+subdirectory = "vendor/pl_symbolic_matrix_input"
+```
+
+Then run `uv run --locked pl-vendor sync`. The helper lives in a stable release
+subdirectory so question code imports `pl_symbolic_matrix_input` without reaching
+inside the element's private directory.
+
 ## Usage
 
 A fixed rectangular grid of native symbolic formula editors. List the
@@ -54,6 +69,40 @@ graders can continue to accept alternative vectors or matrices across entries.
   ></pl-symbolic-matrix-cell>
 </pl-symbolic-matrix-input>
 ```
+
+### Generate an answer grid from Python
+
+`set_matrix_answer` accepts a rectangular nested sequence, a SymPy matrix, or
+a one- or two-dimensional NumPy array. A one-dimensional sequence becomes a
+column vector; pass `vector_orientation="row"` for a row vector. It writes one
+native symbolic answer per cell and places only shape and input metadata in
+`data["params"]`:
+
+```python
+import sympy as sp
+from pl_symbolic_matrix_input import set_matrix_answer
+
+
+def generate(data):
+    t = sp.Symbol("t")
+    set_matrix_answer(data, "A", [[t, 2], [0, t + 1]])
+```
+
+Use the generated cells in row order in `question.html`:
+
+```html
+<pl-symbolic-matrix-input aria-label="Matrix A" rows="{{params.A.rows}}" columns="{{params.A.columns}}">
+  {{#params.A.cells}}
+  <pl-symbolic-matrix-cell answers-name="{{answers_name}}" formula-editor="true"{{#variables}} variables="{{variables}}"{{/variables}}{{#custom_functions}} custom-functions="{{custom_functions}}"{{/custom_functions}} allow-complex="{{allow_complex}}"></pl-symbolic-matrix-cell>
+  {{/params.A.cells}}
+</pl-symbolic-matrix-input>
+```
+
+For custom grading, `get_matrix_answer(data, "A")` reconstructs the parsed
+submission as a SymPy matrix. It returns `None` if any cell is missing or has
+a native format error. Pass `source="correct_answers"` to read the reference,
+or `output="numpy"` (object dtype) or `output="list"` (nested lists) for another
+shape-preserving representation. Other symbolic inputs remain separate answers.
 
 `rows`, `columns`, and a plain-language `aria-label` are required. `label` is
 optional text, with inline MathJax supported. `suffix` adds text or inline math

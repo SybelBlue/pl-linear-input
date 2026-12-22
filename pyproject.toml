@@ -23,7 +23,7 @@ rev = "2c60f70a0ef817a2dc33fe15cb8e56de5035d6ed"
 subdirectory = "apps/prairielearn/python"
 
 [tool.pyright]
-include = ["elements", "questions", "scripts"]
+include = ["elements", "questions", "scripts", "serverFilesCourse/pl_symbolic_matrix_input", "serverFilesCourse/tests"]
 extraPaths = ["serverFilesCourse"]
 reportMissingModuleSource = false
 

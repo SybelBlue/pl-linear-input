@@ -8,6 +8,10 @@ source = "elements/pl-symbolic-matrix-input"
 destination = "."
 
 [[include]]
+source = "serverFilesCourse/pl_symbolic_matrix_input"
+destination = "vendor/pl_symbolic_matrix_input"
+
+[[include]]
 source = "README.md"
 destination = "README.md"
 

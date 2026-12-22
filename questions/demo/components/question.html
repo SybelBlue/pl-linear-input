@@ -4,12 +4,11 @@
 
 <pl-symbolic-matrix-input
   aria-label="Matrix A"
-  columns="2"
+  columns="{{params.A.columns}}"
   grading-method="component"
-  rows="2"
+  rows="{{params.A.rows}}"
 >
-  <pl-symbolic-matrix-cell answers-name="a11" formula-editor="true" variables="t"></pl-symbolic-matrix-cell>
-  <pl-symbolic-matrix-cell answers-name="a12" formula-editor="true" variables="t"></pl-symbolic-matrix-cell>
-  <pl-symbolic-matrix-cell answers-name="a21" formula-editor="true" variables="t"></pl-symbolic-matrix-cell>
-  <pl-symbolic-matrix-cell answers-name="a22" formula-editor="true" variables="t"></pl-symbolic-matrix-cell>
+  {{#params.A.cells}}
+  <pl-symbolic-matrix-cell answers-name="{{answers_name}}" formula-editor="true"{{#variables}} variables="{{variables}}"{{/variables}}{{#custom_functions}} custom-functions="{{custom_functions}}"{{/custom_functions}} allow-complex="{{allow_complex}}"></pl-symbolic-matrix-cell>
+  {{/params.A.cells}}
 </pl-symbolic-matrix-input>

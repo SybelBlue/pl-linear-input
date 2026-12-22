@@ -1,0 +1,120 @@
+from __future__ import annotations
+
+import json
+from copy import deepcopy
+from typing import Literal, cast
+
+import numpy as np
+import prairielearn as pl
+import pytest
+import sympy as sp
+from pl_symbolic_matrix_input import get_matrix_answer, set_matrix_answer
+
+
+def question_data() -> pl.QuestionData:
+    return cast(
+        pl.QuestionData,
+        {
+            "params": {},
+            "correct_answers": {},
+            "submitted_answers": {},
+            "format_errors": {},
+        },
+    )
+
+
+@pytest.mark.parametrize(
+    "value,orientation,expected",
+    [
+        ([[1, 2], [3, 4]], "column", sp.Matrix([[1, 2], [3, 4]])),
+        ((sp.Symbol("t"), 2), "column", sp.Matrix([sp.Symbol("t"), 2])),
+        ([1, 2, 3], "row", sp.Matrix([[1, 2, 3]])),
+        (sp.Matrix([[1], [2]]), "row", sp.Matrix([[1], [2]])),
+        (np.array([[1, 2], [3, 4]]), "column", sp.Matrix([[1, 2], [3, 4]])),
+        (np.array([1, 2]), "row", sp.Matrix([[1, 2]])),
+    ],
+)
+def test_writes_json_safe_cells_and_reads_each_matrix_type(
+    value: object, orientation: Literal["row", "column"], expected: sp.MatrixBase
+) -> None:
+    data = question_data()
+    set_matrix_answer(data, "A", value, vector_orientation=orientation)
+    metadata = data["params"]["A"]
+    assert (metadata["rows"], metadata["columns"]) == expected.shape
+    assert [cell["answers_name"] for cell in metadata["cells"]] == [
+        f"A_r{row + 1}_c{column + 1}"
+        for row in range(expected.rows)
+        for column in range(expected.cols)
+    ]
+    json.dumps(data["params"])
+    json.dumps(data["correct_answers"])
+
+    data["submitted_answers"] = deepcopy(data["correct_answers"])
+    assert get_matrix_answer(data, "A") == expected
+    assert get_matrix_answer(data, "A", source="correct_answers") == expected
+    assert get_matrix_answer(data, "A", output="list") == expected.tolist()
+    array = get_matrix_answer(data, "A", output="numpy")
+    assert isinstance(array, np.ndarray)
+    assert array.dtype == object
+    assert array.shape == expected.shape
+    assert array.tolist() == expected.tolist()
+
+
+def test_symbolic_metadata_and_incomplete_submission() -> None:
+    x = sp.Symbol("x")
+    data = question_data()
+    set_matrix_answer(data, "M", [[sp.Function("f")(x), sp.I]])
+    cells = data["params"]["M"]["cells"]
+    assert cells[0]["variables"] == "x"
+    assert cells[0]["custom_functions"] == "f"
+    assert cells[1]["allow_complex"] == "true"
+    data["submitted_answers"] = deepcopy(data["correct_answers"])
+    assert get_matrix_answer(data, "M") == sp.Matrix([[sp.Function("f")(x), sp.I]])
+
+    data["submitted_answers"].pop("M_r1_c2")
+    assert get_matrix_answer(data, "M") is None
+    data["submitted_answers"] = deepcopy(data["correct_answers"])
+    data["submitted_answers"]["M_r1_c2"] = ""
+    assert get_matrix_answer(data, "M") is None
+    data["submitted_answers"] = deepcopy(data["correct_answers"])
+    data["format_errors"]["M_r1_c1"] = "Invalid expression"
+    assert get_matrix_answer(data, "M") is None
+    assert get_matrix_answer(data, "M", source="correct_answers") is not None
+
+
+@pytest.mark.parametrize(
+    "value,error",
+    [
+        ([], ValueError),
+        ([[]], ValueError),
+        ([[1, 2], [3]], ValueError),
+        ([[1], 2], ValueError),
+        (np.array(1), ValueError),
+        (np.ones((1, 1, 1)), ValueError),
+        ([[sp.oo]], ValueError),
+        (3, TypeError),
+    ],
+)
+def test_rejects_invalid_shape_or_entry_without_writing(
+    value: object, error: type[Exception]
+) -> None:
+    data = question_data()
+    with pytest.raises(error):
+        set_matrix_answer(data, "A", value)
+    assert data["params"] == {}
+    assert data["correct_answers"] == {}
+
+
+def test_rejects_name_collisions_and_corrupt_metadata() -> None:
+    data = question_data()
+    data["correct_answers"]["A_r1_c1"] = "existing"
+    with pytest.raises(ValueError, match="already contain"):
+        set_matrix_answer(data, "A", [[1]])
+    assert data["params"] == {}
+    assert data["correct_answers"]["A_r1_c1"] == "existing"
+
+    data["correct_answers"].clear()
+    set_matrix_answer(data, "A", [[1]])
+    data["params"]["A"]["cells"][0]["answers_name"] = "another_answer"
+    with pytest.raises(ValueError, match="cell params"):
+        get_matrix_answer(data, "A", source="correct_answers")
