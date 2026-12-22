@@ -7,11 +7,17 @@ A PrairieLearn element for editable linear combinations of symbolic vectors and 
 The `release` branch contains the element and Python helper. In a course using `pl-vendor` 0.7.1 or newer:
 
 ```sh
-uv run --locked pl-vendor add pl-linear-input https://github.com/SybelBlue/pl-symbolic-matrix-input.git elements/pl-linear-input --branch release
+uv run --locked pl-vendor add pl-linear-input https://github.com/SybelBlue/pl-linear-input.git elements/pl-linear-input --branch release
 uv run --locked pl-vendor check installed pl-linear-input
 ```
 
 Install [plutil](https://github.com/SybelBlue/plutil) at `serverFilesCourse/plutil` as well. To use the Python helper, vendor `serverFilesCourse/pl_linear_input` from the same release branch into `vendor/pl_linear_input`.
+
+The previous `pl-symbolic-matrix-input` API is available from the `v0.1.0` release tag:
+
+```sh
+uv run --locked pl-vendor add pl-symbolic-matrix-input https://github.com/SybelBlue/pl-linear-input.git elements/pl-symbolic-matrix-input --version "==0.1.0"
+```
 
 ## Authoring
 
