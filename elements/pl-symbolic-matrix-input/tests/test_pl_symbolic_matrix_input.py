@@ -288,7 +288,8 @@ def test_authored_scalar_initial_value_overrides_operation_identity() -> None:
     scalar = rendered.xpath('.//pl-symbolic-input[@answers-name="c"]')[0]
     assert scalar.get("initial-value") == "7"
     parsed = matrix._Config.parse(source)
-    assert parsed.scalars["suffix"].native_element().get("initial-value") == "7"
+    assert parsed.suffix_scalar is not None
+    assert parsed.suffix_scalar.native_element().get("initial-value") == "7"
 
 
 def test_scalar_uses_native_lifecycle_without_position_attribute(

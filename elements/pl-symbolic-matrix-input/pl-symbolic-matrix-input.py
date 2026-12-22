@@ -3,12 +3,11 @@ from __future__ import annotations
 import math
 import os
 import sys
-from collections.abc import Mapping, Sequence
+from collections.abc import Sequence
 from copy import deepcopy
 from dataclasses import dataclass
 from enum import Enum
 from pathlib import Path
-from types import MappingProxyType
 from typing import Any, Literal, cast
 
 import chevron
@@ -51,48 +50,71 @@ class _GradingMethod(Enum):
 GRADING_METHOD_DEFAULT = _GradingMethod.COMPONENT
 
 
+def _validate_child(element: lxml.html.HtmlElement) -> None:
+    if not pl.get_string_attrib(element, "answers-name").strip():
+        raise ValueError("Each field needs a distinct, nonempty answers-name.")
+    # Parsing traverses the authored children, so this must be explicit in
+    # the source, not enabled only in the rendered controls.
+    if not pl.get_boolean_attrib(element, "formula-editor", False):
+        raise ValueError('Each field must set formula-editor="true".')
+    if pl.get_integer_attrib(element, "size", 14) < 1:
+        raise ValueError("Field size must be a positive integer.")
+    if "label" in element.attrib or "suffix" in element.attrib:
+        raise ValueError(
+            "Put labels and suffixes on the matrix, not on individual fields."
+        )
+
+
 @dataclass(frozen=True, slots=True)
 class _CellConfig:
     element: lxml.html.HtmlElement
 
     @classmethod
     def parse(cls, element: lxml.html.HtmlElement) -> _CellConfig:
-        cell = cls(element)
-        if not cell.name.strip():
-            raise ValueError("Each field needs a distinct, nonempty answers-name.")
-        # Parsing traverses the authored children, so this must be explicit in
-        # the source, not enabled only in the rendered controls.
-        if not pl.get_boolean_attrib(element, "formula-editor", False):
-            raise ValueError('Each field must set formula-editor="true".')
-        if pl.get_integer_attrib(element, "size", 14) < 1:
-            raise ValueError("Field size must be a positive integer.")
-        if "label" in element.attrib or "suffix" in element.attrib:
-            raise ValueError(
-                "Put labels and suffixes on the matrix, not on individual fields."
-            )
-        if cell.is_scalar:
-            if cell.position not in {"prefix", "suffix"}:
-                raise ValueError("Scalar position must be prefix or suffix.")
-            try:
-                _ = cell.operation
-            except ValueError as exc:
-                raise ValueError(f"Scalar operation: {exc}") from exc
-        return cell
+        _validate_child(element)
+        return cls(element)
 
     @property
     def name(self) -> str:
         return pl.get_string_attrib(self.element, "answers-name")
 
     @property
-    def is_scalar(self) -> bool:
-        return self.element.tag == "pl-symbolic-matrix-scalar"
+    def is_managed(self) -> bool:
+        return self.element.tag == "pl-symbolic-matrix-cell"
+
+    @property
+    def weight(self) -> int:
+        return pl.get_integer_attrib(self.element, "weight", 1)
+
+    def native_element(self) -> lxml.html.HtmlElement:
+        native = deepcopy(self.element)
+        native.tag = "pl-symbolic-input"
+        return native
+
+
+@dataclass(frozen=True, slots=True)
+class _ScalarConfig:
+    element: lxml.html.HtmlElement
+
+    @classmethod
+    def parse(cls, element: lxml.html.HtmlElement) -> _ScalarConfig:
+        _validate_child(element)
+        scalar = cls(element)
+        if scalar.position not in {"prefix", "suffix"}:
+            raise ValueError("Scalar position must be prefix or suffix.")
+        try:
+            _ = scalar.operation
+        except ValueError as exc:
+            raise ValueError(f"Scalar operation: {exc}") from exc
+        return scalar
+
+    @property
+    def name(self) -> str:
+        return pl.get_string_attrib(self.element, "answers-name")
 
     @property
     def is_managed(self) -> bool:
-        return self.element.tag in {
-            "pl-symbolic-matrix-cell",
-            "pl-symbolic-matrix-scalar",
-        }
+        return True
 
     @property
     def position(self) -> str:
@@ -108,7 +130,7 @@ class _CellConfig:
 
     def native_element(self) -> lxml.html.HtmlElement:
         native = deepcopy(self.element)
-        if self.is_scalar and "initial-value" not in native.attrib:
+        if "initial-value" not in native.attrib:
             native.set("initial-value", self.operation.identity)
         native.tag = "pl-symbolic-input"
         native.attrib.pop("position", None)
@@ -122,7 +144,8 @@ class _Config:
     rows: int
     columns: int
     cells: tuple[_CellConfig, ...]
-    scalars: Mapping[str, _CellConfig]
+    prefix_scalar: _ScalarConfig | None
+    suffix_scalar: _ScalarConfig | None
 
     @classmethod
     def parse(cls, element_html: str) -> _Config:
@@ -179,13 +202,26 @@ class _Config:
             raise ValueError(
                 "Only pl-symbolic-input, pl-symbolic-matrix-cell, or pl-symbolic-matrix-scalar children are allowed."
             )
-        fields = [_CellConfig.parse(child) for child in children]
-        cells = [field for field in fields if not field.is_scalar]
-        scalars: dict[str, _CellConfig] = {}
-        for scalar in (field for field in fields if field.is_scalar):
-            if scalar.position in scalars:
-                raise ValueError(f"Supply at most one {scalar.position} scalar.")
-            scalars[scalar.position] = scalar
+        fields: list[_CellConfig | _ScalarConfig] = []
+        cells: list[_CellConfig] = []
+        prefix_scalar: _ScalarConfig | None = None
+        suffix_scalar: _ScalarConfig | None = None
+        for child in children:
+            if child.tag == "pl-symbolic-matrix-scalar":
+                scalar = _ScalarConfig.parse(child)
+                if scalar.position == "prefix":
+                    if prefix_scalar is not None:
+                        raise ValueError("Supply at most one prefix scalar.")
+                    prefix_scalar = scalar
+                else:
+                    if suffix_scalar is not None:
+                        raise ValueError("Supply at most one suffix scalar.")
+                    suffix_scalar = scalar
+                fields.append(scalar)
+            else:
+                cell = _CellConfig.parse(child)
+                cells.append(cell)
+                fields.append(cell)
         if len(cells) != rows * columns:
             raise ValueError("Supply exactly rows * columns symbolic input cells.")
         if grading_method is not _GradingMethod.COMPONENT and any(
@@ -207,14 +243,21 @@ class _Config:
                     f"first used at child index {names[field.name]}."
                 )
             names[field.name] = index
-        return cls(element, rows, columns, tuple(cells), MappingProxyType(scalars))
+        return cls(element, rows, columns, tuple(cells), prefix_scalar, suffix_scalar)
 
     @property
-    def fields(self) -> tuple[_CellConfig, ...]:
+    def scalar_fields(self) -> tuple[_ScalarConfig, ...]:
         return (
-            *([self.scalars["prefix"]] if "prefix" in self.scalars else []),
+            *((self.prefix_scalar,) if self.prefix_scalar is not None else ()),
+            *((self.suffix_scalar,) if self.suffix_scalar is not None else ()),
+        )
+
+    @property
+    def fields(self) -> tuple[_CellConfig | _ScalarConfig, ...]:
+        return (
+            *((self.prefix_scalar,) if self.prefix_scalar is not None else ()),
             *self.cells,
-            *([self.scalars["suffix"]] if "suffix" in self.scalars else []),
+            *((self.suffix_scalar,) if self.suffix_scalar is not None else ()),
         )
 
     @property
@@ -269,7 +312,7 @@ class _Config:
 
 def _native_cells(
     phase: Literal["prepare", "parse", "grade", "test"],
-    fields: Sequence[_CellConfig],
+    fields: Sequence[_CellConfig | _ScalarConfig],
     data: pl.QuestionData | pl.ElementTestData,
 ) -> None:
     """Run managed fields through PrairieLearn's own symbolic-input lifecycle.
@@ -327,7 +370,7 @@ def prepare(element_html: str, data: pl.QuestionData) -> None:
                 )
             if (
                 method in {_GradingMethod.TOTAL, _GradingMethod.COLINEAR}
-                and (config.scalars or method is _GradingMethod.COLINEAR)
+                and (config.scalar_fields or method is _GradingMethod.COLINEAR)
                 and _expression(cell.element, data["correct_answers"][name]) is None
             ):
                 raise ValueError(
@@ -373,12 +416,12 @@ def _expression(cell: lxml.html.HtmlElement, value: Any) -> sp.Expr | None:
 
 def _effective_vector(
     cells: Sequence[_CellConfig],
-    scalars: Mapping[str, _CellConfig],
+    scalars: Sequence[_ScalarConfig],
     answers: dict[str, Any],
 ) -> list[sp.Expr] | None:
     factor = sp.S.One
     offset = sp.S.Zero
-    for scalar in scalars.values():
+    for scalar in scalars:
         value = _expression(scalar.element, answers.get(scalar.name))
         if value is None:
             return None
@@ -400,7 +443,7 @@ def _effective_vector(
 
 def _result_correct(
     cells: Sequence[_CellConfig],
-    scalars: Mapping[str, _CellConfig],
+    scalars: Sequence[_ScalarConfig],
     data: pl.QuestionData,
     method: _GradingMethod,
 ) -> bool:
@@ -418,7 +461,7 @@ def _result_correct(
 
 
 def _uniform_score(
-    cells: Sequence[_CellConfig],
+    cells: Sequence[_CellConfig | _ScalarConfig],
     data: pl.QuestionData | pl.ElementTestData,
     correct: bool,
 ) -> None:
@@ -445,10 +488,10 @@ def grade(element_html: str, data: pl.QuestionData) -> None:
     )
     if (
         method is _GradingMethod.COLINEAR
-        or (method is _GradingMethod.TOTAL and config.scalars)
+        or (method is _GradingMethod.TOTAL and config.scalar_fields)
     ) and not has_format_error:
         with SignalTimeout(3) as timeout:
-            correct = _result_correct(config.cells, config.scalars, data, method)
+            correct = _result_correct(config.cells, config.scalar_fields, data, method)
         if timeout.state == TimeoutState.TIMED_OUT:
             data["format_errors"][names[0]] = (
                 "Your answer did not converge; try simpler expressions."
@@ -466,13 +509,13 @@ def test(element_html: str, data: pl.ElementTestData) -> None:
         return
     if (
         method is _GradingMethod.COLINEAR
-        or (method is _GradingMethod.TOTAL and config.scalars)
+        or (method is _GradingMethod.TOTAL and config.scalar_fields)
     ) and data["test_type"] == "incorrect":
         reference = _effective_vector(
-            config.cells, config.scalars, data["correct_answers"]
+            config.cells, config.scalar_fields, data["correct_answers"]
         )
         reference_is_zero = reference is not None and vectors.is_zero(reference)
-        for scalar in config.scalars.values():
+        for scalar in config.scalar_fields:
             name = scalar.name
             data["raw_submitted_answers"][name] = scalar.operation.identity
             data["raw_submitted_answers"].pop(f"{name}-latex", None)
@@ -486,7 +529,7 @@ def test(element_html: str, data: pl.ElementTestData) -> None:
 
 
 def _score_badge(
-    cells: Sequence[_CellConfig], data: pl.QuestionData
+    cells: Sequence[_CellConfig | _ScalarConfig], data: pl.QuestionData
 ) -> dict[str, Any] | None:
     if data.get("panel", "question") == "answer":
         return None
@@ -550,7 +593,7 @@ def render(element_html: str, data: pl.QuestionData) -> str:
         cell.set("placeholder", cell_placeholder)
         # The client moves this native popover button to the final help slot
         # after PrairieLearn finishes rendering the child controls.
-        help_source = index == len(config.cells) - 1 and "suffix" not in config.scalars
+        help_source = index == len(config.cells) - 1 and config.suffix_scalar is None
         cell.set("show-help-text", str(show_help and help_source).lower())
         if not cell.get("aria-label", "").strip():
             cell.set(
@@ -569,7 +612,12 @@ def render(element_html: str, data: pl.QuestionData) -> str:
         )
 
     rendered_scalars = {}
-    for position, authored_scalar in config.scalars.items():
+    for position, authored_scalar in (
+        ("prefix", config.prefix_scalar),
+        ("suffix", config.suffix_scalar),
+    ):
+        if authored_scalar is None:
+            continue
         scalar = authored_scalar.native_element()
         size = pl.get_integer_attrib(scalar, "size", 8)
         add = authored_scalar.operation is _ScalarOperation.ADD
