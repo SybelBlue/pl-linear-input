@@ -110,6 +110,11 @@
   flex: none;
 }
 
+.pl-symbolic-matrix-input-operator {
+  flex: none;
+  white-space: nowrap;
+}
+
 .pl-symbolic-matrix-input-cell > .d-inline-block,
 .pl-symbolic-matrix-input-scalar > .d-inline-block {
   display: block !important;

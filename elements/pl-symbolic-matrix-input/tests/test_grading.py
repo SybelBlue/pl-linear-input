@@ -26,15 +26,26 @@ def source(method: str, count: int = 3) -> str:
     )
 
 
-def scalar_source(method: str, *, suffix: bool = False) -> str:
+def scalar_source(
+    method: str, *, suffix: bool = False, operation: str = "multiply"
+) -> str:
     markup = source(method, 2)
     position = "suffix" if suffix else "prefix"
     scalar = (
-        f'<pl-symbolic-matrix-scalar position="{position}" answers-name="c" '
+        f'<pl-symbolic-matrix-scalar position="{position}" operation="{operation}" answers-name="c" '
         'formula-editor="true" weight="3"></pl-symbolic-matrix-scalar>'
     )
     needle = "</pl-symbolic-matrix-input>" if suffix else "<pl-symbolic-matrix-cell"
     return markup.replace(needle, scalar + needle, 1)
+
+
+def dual_scalar_source(method: str, left_operation: str, right_operation: str) -> str:
+    return scalar_source(method, operation=left_operation).replace(
+        "</pl-symbolic-matrix-input>",
+        f'<pl-symbolic-matrix-scalar position="suffix" operation="{right_operation}" '
+        'answers-name="d" formula-editor="true"></pl-symbolic-matrix-scalar>'
+        "</pl-symbolic-matrix-input>",
+    )
 
 
 def symbolic(values: Sequence[str | int]) -> dict[str, object]:
@@ -137,12 +148,7 @@ def test_two_scalars_multiply_matrix_for_total(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setattr(matrix, "_native_cells", lambda *args: None)
-    markup = scalar_source("total").replace(
-        "</pl-symbolic-matrix-input>",
-        '<pl-symbolic-matrix-scalar position="suffix" answers-name="d" '
-        'formula-editor="true"></pl-symbolic-matrix-scalar>'
-        "</pl-symbolic-matrix-input>",
-    )
+    markup = dual_scalar_source("total", "multiply", "multiply")
     correct = {"c": symbolic([2])["a0"], "d": symbolic([3])["a0"], **symbolic([1, 2])}
     submitted = {"c": symbolic([1])["a0"], "d": symbolic([2])["a0"], **symbolic([3, 6])}
     data = question_data(
@@ -154,7 +160,101 @@ def test_two_scalars_multiply_matrix_for_total(
     assert all(part["score"] == 1 for part in data["partial_scores"].values())
 
 
-def test_scalar_format_error_blocks_product_credit(
+@pytest.mark.parametrize("suffix", [False, True])
+def test_additive_scalar_broadcasts_to_every_entry(
+    monkeypatch: pytest.MonkeyPatch, suffix: bool
+) -> None:
+    monkeypatch.setattr(matrix, "_native_cells", lambda *args: None)
+    reference = {"c": symbolic([2])["a0"], **symbolic([1, 2])}
+    response = {"c": symbolic([1])["a0"], **symbolic([2, 3])}
+    data = question_data(
+        correct_answers=reference,
+        submitted_answers=response,
+        partial_scores={name: {"score": 0, "weight": 1} for name in reference},
+    )
+    matrix.grade(scalar_source("total", suffix=suffix, operation="add"), data)
+    assert all(part["score"] == 1 for part in data["partial_scores"].values())
+
+
+@pytest.mark.parametrize(
+    "left_operation,right_operation,submitted_left,submitted_right,submitted_cells",
+    [
+        ("add", "add", 1, 2, [3, 4]),
+        ("add", "multiply", 1, 1, [4, 7]),
+        ("multiply", "add", 1, 1, [4, 6]),
+        ("multiply", "multiply", 1, 2, [3, 6]),
+    ],
+)
+def test_two_scalar_operations_use_ordinary_precedence(
+    monkeypatch: pytest.MonkeyPatch,
+    left_operation: str,
+    right_operation: str,
+    submitted_left: int,
+    submitted_right: int,
+    submitted_cells: list[int],
+) -> None:
+    monkeypatch.setattr(matrix, "_native_cells", lambda *args: None)
+    reference = {
+        "c": symbolic([2])["a0"],
+        "d": symbolic([3])["a0"],
+        **symbolic([1, 2]),
+    }
+    response = {
+        "c": symbolic([submitted_left])["a0"],
+        "d": symbolic([submitted_right])["a0"],
+        **symbolic(submitted_cells),
+    }
+    data = question_data(
+        correct_answers=reference,
+        submitted_answers=response,
+        partial_scores={name: {"score": 0, "weight": 1} for name in reference},
+    )
+    markup = dual_scalar_source("total", left_operation, right_operation)
+    matrix.grade(markup, data)
+    assert all(part["score"] == 1 for part in data["partial_scores"].values())
+
+    data["submitted_answers"]["a1"] = symbolic([submitted_cells[1] + 1])["a0"]
+    matrix.grade(markup, data)
+    assert all(part["score"] == 0 for part in data["partial_scores"].values())
+
+
+def test_colinear_compares_result_after_addition(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(matrix, "_native_cells", lambda *args: None)
+    reference = {"c": symbolic([2])["a0"], **symbolic([1, 2])}
+    response = {"c": symbolic([4])["a0"], **symbolic([2, 4])}
+    data = question_data(
+        correct_answers=reference,
+        submitted_answers=response,
+        partial_scores={name: {"score": 0, "weight": 1} for name in reference},
+    )
+    matrix.grade(scalar_source("colinear", operation="add"), data)
+    assert all(part["score"] == 1 for part in data["partial_scores"].values())
+
+
+@pytest.mark.parametrize("method", ["total", "colinear"])
+def test_additive_scalar_zero_result_and_nonfinite_response(
+    monkeypatch: pytest.MonkeyPatch, method: str
+) -> None:
+    monkeypatch.setattr(matrix, "_native_cells", lambda *args: None)
+    reference = {"c": symbolic([1])["a0"], **symbolic([-1, -1])}
+    response = {"c": symbolic([2])["a0"], **symbolic([-2, -2])}
+    data = question_data(
+        correct_answers=reference,
+        submitted_answers=response,
+        partial_scores={name: {"score": 0, "weight": 1} for name in reference},
+    )
+    markup = scalar_source(method, operation="add")
+    matrix.grade(markup, data)
+    assert all(part["score"] == 1 for part in data["partial_scores"].values())
+
+    data["submitted_answers"]["c"] = symbolic(["oo"])["a0"]
+    matrix.grade(markup, data)
+    assert all(part["score"] == 0 for part in data["partial_scores"].values())
+
+
+def test_scalar_format_error_blocks_total_credit(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setattr(matrix, "_native_cells", lambda *args: None)
@@ -189,19 +289,48 @@ def test_scalar_weight_contributes_to_shared_badge() -> None:
 
 
 @pytest.mark.parametrize("method", ["total", "colinear"])
-def test_generated_incorrect_response_has_nonzero_product_for_zero_reference(
-    monkeypatch: pytest.MonkeyPatch, method: str
+@pytest.mark.parametrize("operation", ["add", "multiply"])
+def test_generated_incorrect_response_has_nonzero_result_for_zero_reference(
+    monkeypatch: pytest.MonkeyPatch, method: str, operation: str
+) -> None:
+    monkeypatch.setattr(matrix, "_native_cells", lambda *args: None)
+    reference_cells = [0, 0] if operation == "add" else [1, 2]
+    data = {
+        "test_type": "incorrect",
+        "correct_answers": {"c": symbolic([0])["a0"], **symbolic(reference_cells)},
+        "raw_submitted_answers": {},
+        "partial_scores": {},
+    }
+    matrix.test(scalar_source(method, operation=operation), data)
+    assert data["raw_submitted_answers"] == {
+        "c": "0" if operation == "add" else "1",
+        "a0": "1",
+        "a1": "0",
+    }
+    assert all(part["score"] == 0 for part in data["partial_scores"].values())
+
+
+def test_generated_incorrect_response_uses_mixed_operation_identities(
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setattr(matrix, "_native_cells", lambda *args: None)
     data = {
         "test_type": "incorrect",
-        "correct_answers": {"c": symbolic([0])["a0"], **symbolic([1, 2])},
+        "correct_answers": {
+            "c": symbolic([2])["a0"],
+            "d": symbolic([3])["a0"],
+            **symbolic([1, 2]),
+        },
         "raw_submitted_answers": {},
         "partial_scores": {},
     }
-    matrix.test(scalar_source(method), data)
-    assert data["raw_submitted_answers"] == {"c": "1", "a0": "1", "a1": "0"}
-    assert all(part["score"] == 0 for part in data["partial_scores"].values())
+    matrix.test(dual_scalar_source("total", "add", "multiply"), data)
+    assert data["raw_submitted_answers"] == {
+        "c": "0",
+        "a0": "0",
+        "a1": "0",
+        "d": "1",
+    }
 
 
 @pytest.mark.parametrize(

@@ -133,13 +133,13 @@ def test_scalar_fields_render_beside_brackets_and_keep_native_configuration(
 ) -> None:
     source = SOURCE.replace(
         '<pl-symbolic-input answers-name="a0"',
-        '<pl-symbolic-matrix-scalar position="prefix" answers-name="left" '
+        '<pl-symbolic-matrix-scalar position="prefix" operation="multiply" answers-name="left" '
         'formula-editor="true" variables="x" weight="3"></pl-symbolic-matrix-scalar>'
         '<pl-symbolic-input answers-name="a0"',
         1,
     ).replace(
         "</pl-symbolic-matrix-input>",
-        '<pl-symbolic-matrix-scalar position="suffix" answers-name="right" '
+        '<pl-symbolic-matrix-scalar position="suffix" operation="multiply" answers-name="right" '
         'formula-editor="true" size="7"></pl-symbolic-matrix-scalar>'
         "</pl-symbolic-matrix-input>",
     )
@@ -163,6 +163,11 @@ def test_scalar_fields_render_beside_brackets_and_keep_native_configuration(
         "right",
     ]
     assert all(field.get("position") is None for field in inputs)
+    assert all(field.get("operation") is None for field in inputs)
+    assert [inputs[0].get("initial-value"), inputs[-1].get("initial-value")] == [
+        "1",
+        "1",
+    ]
     assert inputs[0].get("variables") == "x"
     assert inputs[0].get("weight") == "3"
     assert inputs[0].get("aria-label") == "Matrix A, prefix scalar"
@@ -182,12 +187,15 @@ def test_scalar_fields_render_beside_brackets_and_keep_native_configuration(
     [
         ('position="middle"', "position"),
         ('position="prefix"', "at most one prefix"),
+        ('operation="divide"', "operation"),
+        ('operation=""', "operation"),
+        ('operation="ADD"', "operation"),
         ('answers-name="a0"', "distinct"),
         ('formula-editor="false"', "formula-editor"),
     ],
 )
 def test_scalar_configuration_errors(extra: str, match: str) -> None:
-    scalar = '<pl-symbolic-matrix-scalar position="prefix" answers-name="c" formula-editor="true"></pl-symbolic-matrix-scalar>'
+    scalar = '<pl-symbolic-matrix-scalar position="prefix" operation="multiply" answers-name="c" formula-editor="true"></pl-symbolic-matrix-scalar>'
     if extra == 'position="prefix"':
         source = SOURCE.replace(
             "</pl-symbolic-matrix-input>", scalar * 2 + "</pl-symbolic-matrix-input>"
@@ -199,15 +207,79 @@ def test_scalar_configuration_errors(extra: str, match: str) -> None:
         old = (
             'position="prefix"'
             if extra.startswith("position")
-            else (
-                'answers-name="c"'
-                if extra.startswith("answers-name")
-                else 'formula-editor="true"'
-            )
+            else 'operation="multiply"'
+            if extra.startswith("operation")
+            else 'answers-name="c"'
+            if extra.startswith("answers-name")
+            else 'formula-editor="true"'
         )
         source = source.replace(old, extra, 1)
     with pytest.raises(ValueError, match=match):
         matrix.prepare(source, {})
+
+
+def test_scalar_operation_is_required() -> None:
+    source = SOURCE.replace(
+        "</pl-symbolic-matrix-input>",
+        '<pl-symbolic-matrix-scalar position="prefix" answers-name="c" '
+        'formula-editor="true"></pl-symbolic-matrix-scalar>'
+        "</pl-symbolic-matrix-input>",
+    )
+    with pytest.raises(ValueError, match="operation"):
+        matrix.prepare(source, {})
+
+
+@pytest.mark.parametrize("panel", ["question", "submission", "answer"])
+@pytest.mark.parametrize("position", ["prefix", "suffix"])
+@pytest.mark.parametrize("operation,identity", [("add", "0"), ("multiply", "1")])
+def test_scalar_operator_and_initial_value_render(
+    panel: str, position: str, operation: str, identity: str
+) -> None:
+    scalar = (
+        f'<pl-symbolic-matrix-scalar position="{position}" operation="{operation}" '
+        'answers-name="c" formula-editor="true"></pl-symbolic-matrix-scalar>'
+    )
+    needle = (
+        "<pl-symbolic-input" if position == "prefix" else "</pl-symbolic-matrix-input>"
+    )
+    source = SOURCE.replace(needle, scalar + needle, 1)
+    rendered = lxml.html.fragment_fromstring(matrix.render(source, {"panel": panel}))
+    body = rendered.xpath('.//span[contains(@class, "pl-symbolic-matrix-input-body")]')[
+        0
+    ]
+    classes = [child.get("class").split()[0] for child in body]
+    if position == "prefix":
+        expected = ["pl-symbolic-matrix-input-scalar"]
+        if operation == "add":
+            expected.append("pl-symbolic-matrix-input-operator")
+        expected.append("pl-symbolic-matrix-input-matrix")
+    else:
+        expected = ["pl-symbolic-matrix-input-matrix"]
+        if operation == "add":
+            expected.append("pl-symbolic-matrix-input-operator")
+        expected.append("pl-symbolic-matrix-input-scalar")
+    assert classes == expected
+    operators = body.xpath('./span[@class="pl-symbolic-matrix-input-operator"]')
+    assert [operator.text for operator in operators] == (
+        ["+"] if operation == "add" else []
+    )
+    scalar_input = rendered.xpath('.//pl-symbolic-input[@answers-name="c"]')[0]
+    assert scalar_input.get("initial-value") == identity
+    assert scalar_input.get("operation") is None
+
+
+def test_authored_scalar_initial_value_overrides_operation_identity() -> None:
+    source = SOURCE.replace(
+        "</pl-symbolic-matrix-input>",
+        '<pl-symbolic-matrix-scalar position="suffix" operation="add" '
+        'answers-name="c" formula-editor="true" initial-value="7"></pl-symbolic-matrix-scalar>'
+        "</pl-symbolic-matrix-input>",
+    )
+    rendered = lxml.html.fragment_fromstring(matrix.render(source, {}))
+    scalar = rendered.xpath('.//pl-symbolic-input[@answers-name="c"]')[0]
+    assert scalar.get("initial-value") == "7"
+    parsed = matrix._Config.parse(source)
+    assert parsed.scalars["suffix"].native_element().get("initial-value") == "7"
 
 
 def test_scalar_uses_native_lifecycle_without_position_attribute(
@@ -215,7 +287,7 @@ def test_scalar_uses_native_lifecycle_without_position_attribute(
 ) -> None:
     source = SOURCE.replace(
         "</pl-symbolic-matrix-input>",
-        '<pl-symbolic-matrix-scalar position="suffix" answers-name="c" '
+        '<pl-symbolic-matrix-scalar position="suffix" operation="add" answers-name="c" '
         'formula-editor="true"></pl-symbolic-matrix-scalar>'
         "</pl-symbolic-matrix-input>",
     )
@@ -234,6 +306,8 @@ def test_scalar_uses_native_lifecycle_without_position_attribute(
         assert scalar.tag == "pl-symbolic-input"
         assert scalar.get("answers-name") == "c"
         assert scalar.get("position") is None
+        assert scalar.get("operation") is None
+        assert scalar.get("initial-value") == "0"
 
 
 @pytest.mark.parametrize("rows,columns", [(1, 4), (4, 1), (2, 2)])

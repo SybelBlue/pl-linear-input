@@ -75,11 +75,12 @@ graders can continue to accept alternative vectors or matrices across entries.
 </pl-symbolic-matrix-input>
 ```
 
-To add editable scalar factors, place up to one
+To add editable scalars, place up to one
 `pl-symbolic-matrix-scalar position="prefix"` and one
 `pl-symbolic-matrix-scalar position="suffix"` among the children. Each scalar
-uses native `pl-symbolic-input` settings and needs its own distinct
-`answers-name` and `formula-editor="true"`:
+requires `operation="add"` or `operation="multiply"`, uses native
+`pl-symbolic-input` settings, and needs its own distinct `answers-name` and
+`formula-editor="true"`:
 
 ```html
 <pl-symbolic-matrix-input
@@ -90,6 +91,7 @@ uses native `pl-symbolic-input` settings and needs its own distinct
 >
   <pl-symbolic-matrix-scalar
     position="prefix"
+    operation="add"
     answers-name="left"
     formula-editor="true"
   ></pl-symbolic-matrix-scalar>
@@ -103,40 +105,7 @@ uses native `pl-symbolic-input` settings and needs its own distinct
   ></pl-symbolic-matrix-cell>
   <pl-symbolic-matrix-scalar
     position="suffix"
-    answers-name="right"
-    formula-editor="true"
-  ></pl-symbolic-matrix-scalar>
-</pl-symbolic-matrix-input>
-```
-
-To add editable scalar factors, place up to one
-`pl-symbolic-matrix-scalar position="prefix"` and one
-`pl-symbolic-matrix-scalar position="suffix"` among the children. Each scalar
-uses native `pl-symbolic-input` settings and needs its own distinct
-`answers-name` and `formula-editor="true"`:
-
-```html
-<pl-symbolic-matrix-input
-  aria-label="Vector v"
-  rows="1"
-  columns="2"
-  grading-method="total"
->
-  <pl-symbolic-matrix-scalar
-    position="prefix"
-    answers-name="left"
-    formula-editor="true"
-  ></pl-symbolic-matrix-scalar>
-  <pl-symbolic-matrix-cell
-    answers-name="v1"
-    formula-editor="true"
-  ></pl-symbolic-matrix-cell>
-  <pl-symbolic-matrix-cell
-    answers-name="v2"
-    formula-editor="true"
-  ></pl-symbolic-matrix-cell>
-  <pl-symbolic-matrix-scalar
-    position="suffix"
+    operation="multiply"
     answers-name="right"
     formula-editor="true"
   ></pl-symbolic-matrix-scalar>
@@ -185,42 +154,15 @@ using this compact form; PrairieLearn still validates the rendered element.
 For custom grading, `get_matrix_answer(data, "A")` reconstructs the parsed
 submission as a SymPy matrix. It returns `None` if any cell is missing or has
 a native format error. Pass `source="correct_answers"` to read the reference,
-or `output="numpy"` (object dtype), `output="list"` (nested lists), or
-`output="json"` for a JSON-safe, shape-preserving representation. Other symbolic
-inputs remain separate answers.
+or `output="numpy"` (object dtype) or `output="list"` (nested lists) for another
+shape-preserving representation. Other symbolic inputs remain separate answers.
 
-The helper's `SymbolicMatrixJson` format is a standalone matrix value, suitable
-for storing or exchanging as JSON. Version 1 has this shape; each entry is
-PrairieLearn's native symbolic JSON value, which preserves variables, symbol
-assumptions, and custom functions:
-
-```json
-{
-  "_type": "symbolic_matrix",
-  "_version": 1,
-  "_shape": [1, 2],
-  "_value": [
-    [
-      {"_type": "sympy", "_value": "x", "_variables": ["x"]},
-      {"_type": "sympy", "_value": "2", "_variables": []}
-    ]
-  ]
-}
-```
-
-Use `matrix_to_json(value, vector_orientation="column")` to encode a Python
-matrix or sequence, and `json_to_matrix(value)` to validate and decode version 1
-as a SymPy matrix. `is_symbolic_matrix_json(value)` checks the tag, version,
-shape, and cell JSON structure without parsing the expressions. `set_matrix_answer`
-also accepts the encoded value, retaining its shape.
-`get_matrix_answer(data, "A", output="json")` builds it from the
-native per-cell answers and returns `None` for incomplete submissions. The
-helper does not automatically add a grouped answer to `correct_answers` or
-`submitted_answers`; cells remain the grading units. PrairieLearn's generic
-`pl.from_json` does not recognize this custom outer type, so use
-`json_to_matrix` to decode it. Matrix rendering metadata under `params[name]`
-has `_version: 1`; the getter also reads metadata generated before that field
-was added.
+This displays `left + [v] right`. Addition applies to every entry; multiplication
+is shown by juxtaposition. Ordinary precedence applies, so each resulting
+entry is `left + (entry × right)` in this example. With two additive scalars,
+each entry is `left + entry + right`. Additive scalar inputs start at `0` and
+multiplicative scalar inputs start at `1`. Set `initial-value` on a scalar to
+override that default.
 
 `rows`, `columns`, and a plain-language `aria-label` are required. `label` is
 optional text, with inline MathJax supported. `suffix` adds text or inline math
@@ -228,7 +170,7 @@ after the grid. Like `pl-symbolic-input`, `display="inline"` is the default;
 it keeps the control compact so it can flow within a paragraph. Set
 `display="block"` to stretch the control across the available width on its own
 line, sharing that space among the grid columns. The question panel
-uses one input group with a leading label, any scalar factors, the matrix, a
+uses one input group with a leading label, any scalars, the matrix, a
 suffix, one shared keyboard button, and a final native symbolic help button.
 The keyboard edits the most recently focused field, or the first field before
 any is focused. Individual keyboard buttons are hidden, and the shared button
@@ -238,12 +180,12 @@ at the tail, with the keyboard above help. A single-field grid keeps the
 buttons side by side.
 
 Use `latex-leader` and `latex-follower` to display math before and after the
-bracketed matrix, outside any editable scalar factors and inside the input
+bracketed matrix, outside any editable scalars and inside the input
 border. Each optional attribute
 takes raw LaTeX without math delimiters. For example, `latex-leader="2"`
 and `latex-follower="\lambda"` display `2[matrix]λ`.
 These expressions appear in the question, submission, and correct-answer panels.
-These static expressions are display-only. Editable scalar factors have their
+These static expressions are display-only. Editable scalars have their
 own submitted answers and contribute to grading.
 
 For several inline matrices, use a wrapping row such as
@@ -305,11 +247,11 @@ The matrix shows one weighted score badge at the end of the flow in question
 and submission panels. Individual cell score badges are always hidden. The
 correct-answer panel and an ungraded matrix show no score badge.
 
-Managed cells and scalar factors delegate preparation, parsing, grading, and
+Managed cells and scalars delegate preparation, parsing, grading, and
 test generation to PrairieLearn's native symbolic input. The matrix applies
 `exact`, `total`, or `colinear` grading after those native grades are complete,
-retaining their weights. Without scalar factors, `total` keeps its previous
-all-cells-correct behavior. A zero product matches another zero product under
+retaining their weights. Without scalars, `total` keeps its previous
+all-cells-correct behavior. A zero result matches another zero result under
 `total` or `colinear`.
 For `colinear`, zero submissions do not match nonzero references; an exactly
 correct zero matrix remains valid. Nonfinite entries are rejected.

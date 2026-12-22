@@ -1,15 +1,17 @@
 {
   "$schema": "http://json-schema.org/draft-06/schema#",
   "type": "object",
-  "required": ["position", "answers-name", "formula-editor"],
-  "description": "An editable scalar before or after the matrix. Native pl-symbolic-input attributes are validated by PrairieLearn during prepare.",
+  "required": ["position", "operation", "answers-name", "formula-editor"],
+  "description": "An editable scalar added to or multiplied by every matrix entry. Native pl-symbolic-input attributes are validated by PrairieLearn during prepare.",
   "properties": {
     "position": { "type": "string", "enum": ["prefix", "suffix"] },
+    "operation": { "type": "string", "enum": ["add", "multiply"] },
     "answers-name": { "type": "string", "pattern": "\\S" },
     "formula-editor": { "enum": ["true"] },
     "aria-label": { "type": "string" },
     "variables": { "type": "string" },
     "correct-answer": { "type": "string" },
+    "initial-value": { "type": "string", "description": "Defaults to 0 for add or 1 for multiply." },
     "placeholder": { "type": "string" },
     "size": { "type": "integer", "minimum": 1 },
     "weight": { "type": "integer" }
