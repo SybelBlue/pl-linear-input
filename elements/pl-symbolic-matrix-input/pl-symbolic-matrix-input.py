@@ -167,7 +167,9 @@ class _Config:
 
     @property
     def latex_follower(self) -> str:
-        return pl.get_string_attrib(self.element, "latex-follower", LATEX_FOLLOWER_DEFAULT)
+        return pl.get_string_attrib(
+            self.element, "latex-follower", LATEX_FOLLOWER_DEFAULT
+        )
 
     @property
     def placeholder(self) -> str | None:
@@ -443,8 +445,6 @@ def _score_badge(
 def render(element_html: str, data: pl.QuestionData) -> str:
     config = _Config.parse(element_html)
     accessible_label = config.aria_label
-    label = config.label
-    suffix = config.suffix
     latex_leader = config.latex_leader
     latex_follower = config.latex_follower
     placeholder = config.placeholder
@@ -455,7 +455,6 @@ def render(element_html: str, data: pl.QuestionData) -> str:
     show_keyboard = question and data.get("editable", True)
     control_id = f"pl-symbolic-matrix-input-{pl.get_uuid()}"
     rendered_cells = []
-    score_badge = _score_badge(config.fields, data)
     for index, authored_cell in enumerate(config.cells):
         cell = deepcopy(authored_cell)
         row_index, column_index = divmod(index, config.columns)
@@ -534,10 +533,10 @@ def render(element_html: str, data: pl.QuestionData) -> str:
             {
                 "aria_label": accessible_label,
                 "control_id": control_id,
-                "show_label": bool(label),
-                "label": label,
-                "show_suffix": bool(suffix),
-                "suffix": suffix,
+                "show_label": bool(config.label),
+                "label": config.label,
+                "show_suffix": bool(config.suffix),
+                "suffix": config.suffix,
                 "suffix_id": f"{control_id}-suffix",
                 "latex_leader": latex_leader if latex_leader.strip() else "",
                 "latex_follower": latex_follower if latex_follower.strip() else "",
@@ -547,7 +546,7 @@ def render(element_html: str, data: pl.QuestionData) -> str:
                 "show_help": question and show_help,
                 "show_actions": show_keyboard or (question and show_help),
                 "stack_actions": len(config.fields) > 1,
-                "score_badge": score_badge,
+                "score_badge": _score_badge(config.fields, data),
                 "brackets": config.brackets,
                 "columns": config.columns,
                 "grid_columns": f"repeat({config.columns}, {grid_column_width})",
