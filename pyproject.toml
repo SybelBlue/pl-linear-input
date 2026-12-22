@@ -1,6 +1,6 @@
 [project]
 name = "pl-linear-input"
-version = "0.2.0"
+version = "0.2.1"
 requires-python = ">=3.13"
 dependencies = ["chevron==0.14.0", "lxml>=6.1.0", "prairielearn", "numpy==2.4.6", "sympy==1.14.0"]
 

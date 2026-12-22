@@ -11,7 +11,12 @@ uv run --locked pl-vendor add pl-linear-input https://github.com/SybelBlue/pl-li
 uv run --locked pl-vendor check installed pl-linear-input
 ```
 
-Install [plutil](https://github.com/SybelBlue/plutil) at `serverFilesCourse/plutil` as well. To use the Python helper, vendor `serverFilesCourse/pl_linear_input` from the same release branch into `vendor/pl_linear_input`.
+Install [plutil](https://github.com/SybelBlue/plutil) at `serverFilesCourse/plutil` as well. Commit the element addition before adding another package, since `pl-vendor` protects uncommitted manifest and lockfile changes. To use the Python helper, install it from the same release branch:
+
+```sh
+uv run --locked pl-vendor add pl-linear-input-helper https://github.com/SybelBlue/pl-linear-input.git serverFilesCourse/pl_linear_input --branch release --subdirectory vendor/pl_linear_input
+uv run --locked pl-vendor check installed pl-linear-input-helper
+```
 
 The previous `pl-symbolic-matrix-input` API is available from the `v0.1.0` release tag:
 
