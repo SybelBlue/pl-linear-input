@@ -275,6 +275,31 @@ def test_block_layout_and_hidden_help() -> None:
     assert "PLSymbolicMatrixInput" in rendered.find("script").text
 
 
+@pytest.mark.parametrize("display", ["inline", "block"])
+@pytest.mark.parametrize("panel", ["question", "submission", "answer"])
+def test_answer_panels_size_values_to_content(display: str, panel: str) -> None:
+    source = SOURCE.replace(
+        'aria-label="Matrix A"', f'aria-label="Matrix A" display="{display}"'
+    )
+    rendered = lxml.html.fragment_fromstring(matrix.render(source, {"panel": panel}))
+    cells = rendered.xpath(".//span[contains(@class, 'pl-symbolic-matrix-input-cell')]")
+    grid = rendered.xpath(".//span[contains(@class, 'pl-symbolic-matrix-input-grid')]")[
+        0
+    ]
+
+    if panel == "question":
+        assert "pl-symbolic-matrix-input-response" not in rendered.get("class").split()
+        assert {cell.get("style") for cell in cells} == {
+            "min-width: max(10rem, 18ch)" if display == "inline" else "min-width: 10rem"
+        }
+        column_width = "max-content" if display == "inline" else "minmax(10rem, 1fr)"
+    else:
+        assert "pl-symbolic-matrix-input-response" in rendered.get("class").split()
+        assert {cell.get("style") for cell in cells} == {"min-width: 0"}
+        column_width = "max-content"
+    assert grid.get("style") == f"grid-template-columns: repeat(2, {column_width})"
+
+
 def test_readonly_grid_omits_the_keyboard_control() -> None:
     rendered = lxml.html.fragment_fromstring(
         matrix.render(SOURCE, {"panel": "question", "editable": False})

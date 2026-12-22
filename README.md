@@ -91,6 +91,8 @@ In inline mode, each cell's `size` sets a minimum width in character units
 (default 14, at least 10rem); cells in the same column fill the widest cell's
 column. In block mode, cells expand to share the available width, retaining
 that minimum. Cells in the same row share the height of the tallest input.
+Submitted and correct answers size each value and matrix column to their contents,
+even when the editable control uses block mode.
 A grid that does not fit scrolls horizontally inside the control without
 changing the row order.
 Default placeholders use space-separated Unicode row and column subscripts,
