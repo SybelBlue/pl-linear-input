@@ -10,7 +10,9 @@ import prairielearn as pl
 import pytest
 import sympy as sp
 from pl_symbolic_matrix_input import (
+    MatrixTerm,
     get_matrix_answer,
+    get_matrix_term_answer,
     is_symbolic_matrix_json,
     json_to_matrix,
     matrix_to_json,
@@ -111,6 +113,102 @@ def test_versioned_json_round_trip_and_setter_input() -> None:
     )
 
 
+def test_writes_and_reads_scalar_and_vector_terms() -> None:
+    t, p = sp.symbols("t P")
+    data = question_data()
+    set_matrix_answer(
+        data,
+        "line",
+        [2, -1, 3],
+        cell_variables=("t",),
+        prefix_term=MatrixTerm(t, operation="multiply"),
+        suffix_term=MatrixTerm(p, value_type="vector"),
+    )
+    metadata = data["params"]["line"]
+    assert (metadata["rows"], metadata["columns"]) == (3, 1)
+    assert all(cell["variables"] == "t" for cell in metadata["cells"])
+    for position, expected, value_type, operation in (
+        ("prefix", t, "scalar", "multiply"),
+        ("suffix", p, "vector", "add"),
+    ):
+        term = metadata[f"{position}_term"]
+        field = lxml.html.fragment_fromstring(
+            f"<pl-symbolic-matrix-term {term['attrs']}></pl-symbolic-matrix-term>"
+        )
+        assert field.get("position") == position
+        assert field.get("operation") == operation
+        assert field.get("value-type") == value_type
+        assert field.get("answers-name") == f"line_{position}"
+        assert field.get("formula-editor") == "true"
+        assert (
+            get_matrix_term_answer(
+                data,
+                "line",
+                cast(Literal["prefix", "suffix"], position),
+                source="correct_answers",
+            )
+            == expected
+        )
+    assert metadata["suffix_term"]["vector_variables"] == "P"
+    assert get_matrix_answer(data, "line", source="correct_answers") == sp.Matrix(
+        [2, -1, 3]
+    )
+    json.dumps(data["params"])
+    json.dumps(data["correct_answers"])
+
+    data["submitted_answers"] = deepcopy(data["correct_answers"])
+    assert get_matrix_term_answer(data, "line", "suffix") == p
+    data["submitted_answers"].pop("line_suffix")
+    assert get_matrix_term_answer(data, "line", "suffix") is None
+    assert get_matrix_answer(data, "line") == sp.Matrix([2, -1, 3])
+    data["submitted_answers"]["line_suffix"] = data["correct_answers"]["line_suffix"]
+    data["format_errors"]["line_suffix"] = "Invalid expression"
+    assert get_matrix_term_answer(data, "line", "suffix") is None
+    assert get_matrix_term_answer(data, "line", "suffix", source="correct_answers") == p
+
+
+def test_vector_term_with_scalar_coefficients_stores_variable_kinds() -> None:
+    p, q, t = sp.symbols("P Q t")
+    data = question_data()
+    set_matrix_answer(
+        data,
+        "v",
+        [[1, 2]],
+        suffix_term=MatrixTerm(
+            p + t * q, value_type="vector", vector_variables=("P", "Q")
+        ),
+    )
+    term = data["params"]["v"]["suffix_term"]
+    field = lxml.html.fragment_fromstring(
+        f"<pl-symbolic-matrix-term {term['attrs']}></pl-symbolic-matrix-term>"
+    )
+    assert field.get("variables") == "P,Q,t"
+    assert field.get("vector-variables") == "P,Q"
+    assert (
+        get_matrix_term_answer(data, "v", "suffix", source="correct_answers")
+        == p + t * q
+    )
+
+
+def test_zero_vector_term_can_declare_its_variables() -> None:
+    data = question_data()
+    set_matrix_answer(
+        data,
+        "v",
+        [1, 2],
+        suffix_term=MatrixTerm(
+            0,
+            value_type="vector",
+            variables=("P",),
+            vector_variables=("P",),
+        ),
+    )
+    term = data["params"]["v"]["suffix_term"]
+    assert term["variables"] == "P"
+    assert term["vector_variables"] == "P"
+    assert get_matrix_term_answer(data, "v", "suffix", source="correct_answers") == 0
+
+
 @pytest.mark.parametrize(
     "value,orientation,shape",
     [
@@ -202,6 +300,61 @@ def test_rejects_name_collisions_and_corrupt_metadata() -> None:
     data["params"]["A"]["cells"][0]["answers_name"] = "another_answer"
     with pytest.raises(ValueError, match="cell params"):
         get_matrix_answer(data, "A", source="correct_answers")
+
+
+@pytest.mark.parametrize(
+    "term,match",
+    [
+        (
+            MatrixTerm(sp.Symbol("P"), value_type="vector", operation="multiply"),
+            "operation",
+        ),
+        (MatrixTerm(sp.Symbol("P") + 1, value_type="vector"), "linear"),
+        (MatrixTerm(sp.Symbol("P") * sp.Symbol("Q"), value_type="vector"), "linear"),
+        (MatrixTerm(sp.Symbol("t") * sp.Symbol("P"), value_type="vector"), "linear"),
+        (
+            MatrixTerm(sp.Symbol("P"), value_type="vector", vector_variables=("Q",)),
+            "vector_variables",
+        ),
+        (
+            MatrixTerm(
+                sp.Symbol("P"), value_type="vector", vector_variables=("P", "P")
+            ),
+            "vector_variables",
+        ),
+        (MatrixTerm(sp.Symbol("P"), vector_variables=("P",)), "only for vector"),
+    ],
+)
+def test_invalid_term_does_not_write_answers(term: MatrixTerm, match: str) -> None:
+    data = question_data()
+    with pytest.raises(ValueError, match=match):
+        set_matrix_answer(data, "A", [1, 2], suffix_term=term)
+    assert data["params"] == {}
+    assert data["correct_answers"] == {}
+
+
+def test_vector_term_requires_vector_shape_and_term_names_do_not_collide() -> None:
+    data = question_data()
+    with pytest.raises(ValueError, match="one-row or one-column"):
+        set_matrix_answer(
+            data,
+            "A",
+            [[1, 2], [3, 4]],
+            suffix_term=MatrixTerm(sp.Symbol("P"), value_type="vector"),
+        )
+    assert data["params"] == {}
+    assert data["correct_answers"] == {}
+
+    data["correct_answers"]["A_suffix"] = "existing"
+    with pytest.raises(ValueError, match="already contain"):
+        set_matrix_answer(
+            data,
+            "A",
+            [1, 2],
+            suffix_term=MatrixTerm(sp.Symbol("P"), value_type="vector"),
+        )
+    assert data["params"] == {}
+    assert data["correct_answers"] == {"A_suffix": "existing"}
 
 
 def test_reads_versionless_metadata_and_rejects_unsupported_version() -> None:

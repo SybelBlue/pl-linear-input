@@ -170,11 +170,44 @@ Use the generated cells in row order in `question.html`:
 </pl-symbolic-matrix-input>
 ```
 
-The `attrs` strings include the dimensions or native symbolic cell settings,
-respectively. Use triple braces to insert them as attributes; their values are
-already HTML-escaped. Keep `aria-label` and `grading-method` on the matrix
-element so each question can choose them explicitly. The original `rows`,
-`columns`, and per-cell metadata remain available for custom templates.
+The Python helper can generate the matrix cells and both terms together:
+
+```python
+import sympy as sp
+from pl_symbolic_matrix_input import MatrixTerm, set_matrix_answer
+
+t, P = sp.symbols("t P")
+set_matrix_answer(
+    data,
+    "line",
+    [2, -1, 3],
+    cell_variables=("t",),
+    prefix_term=MatrixTerm(t, operation="multiply"),
+    suffix_term=MatrixTerm(P, value_type="vector"),
+)
+```
+
+Render `params.line.prefix_term` before `params.line.cells` and
+`params.line.suffix_term` after them. Each term has an `attrs` string for
+`pl-symbolic-matrix-term`, just as each cell has one for
+`pl-symbolic-matrix-cell`. Use triple braces to insert them as attributes;
+their values are already HTML-escaped. The matrix `attrs` contains its
+dimensions. Keep `aria-label` and `grading-method` on the matrix element so
+each question can choose them explicitly. `cell_variables` adds symbols that
+students may use in cells even when the correct cell values are numeric.
+For a vector expression with scalar coefficients, pass
+`vector_variables=("P", "Q")` to `MatrixTerm`.
+Use `variables=("P",)` to declare a symbol absent from the correct expression,
+such as when a vector term's correct answer is zero.
+
+The helper stores term answers under `line_prefix` and `line_suffix` in
+`correct_answers`. `get_matrix_term_answer(data, "line", "suffix")` reads a
+parsed term; it returns `None` when the term is absent, missing, or has a format
+error. `get_matrix_answer(data, "line")` still reads just the matrix cells.
+Its `output="json"` format contains the matrix cells; term answers retain
+PrairieLearn's native symbolic JSON format under their separate answer names.
+The original `rows`, `columns`, and per-cell metadata remain available for
+custom templates.
 HTMLMustache's static schema check cannot see required attributes supplied by
 triple braces. Add `{{! htmlmustache-disable customTagSchema }}` to a question
 using this compact form; PrairieLearn still validates the rendered element.

@@ -1,3 +1,4 @@
+{{! htmlmustache-disable customTagSchema }}
 <pl-question-panel>
   <p>
     Let \(P\) be a point in space. The line through \(P\) with direction
@@ -10,39 +11,17 @@
 
 <pl-symbolic-matrix-input
   aria-label="Position vector for a line in three-space"
-  columns="1"
   grading-method="total"
   label="\(\mathbf r(t)=\)"
-  rows="3"
+  {{{params.line.attrs}}}
 >
-  <pl-symbolic-matrix-scalar
-    position="prefix"
-    operation="multiply"
-    answers-name="parameter"
-    formula-editor="true"
-    variables="t"
-  ></pl-symbolic-matrix-scalar>
-  <pl-symbolic-matrix-cell
-    answers-name="direction-x"
-    formula-editor="true"
-    variables="t"
-  ></pl-symbolic-matrix-cell>
-  <pl-symbolic-matrix-cell
-    answers-name="direction-y"
-    formula-editor="true"
-    variables="t"
-  ></pl-symbolic-matrix-cell>
-  <pl-symbolic-matrix-cell
-    answers-name="direction-z"
-    formula-editor="true"
-    variables="t"
-  ></pl-symbolic-matrix-cell>
-  <pl-symbolic-matrix-term
-    position="suffix"
-    operation="add"
-    value-type="vector"
-    answers-name="offset"
-    formula-editor="true"
-    variables="P"
-  ></pl-symbolic-matrix-term>
+  {{#params.line.prefix_term}}
+    <pl-symbolic-matrix-term {{{attrs}}}></pl-symbolic-matrix-term>
+  {{/params.line.prefix_term}}
+  {{#params.line.cells}}
+    <pl-symbolic-matrix-cell {{{attrs}}}></pl-symbolic-matrix-cell>
+  {{/params.line.cells}}
+  {{#params.line.suffix_term}}
+    <pl-symbolic-matrix-term {{{attrs}}}></pl-symbolic-matrix-term>
+  {{/params.line.suffix_term}}
 </pl-symbolic-matrix-input>

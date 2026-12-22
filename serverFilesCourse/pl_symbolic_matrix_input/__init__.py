@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Sequence
+from dataclasses import dataclass
 from html import escape
 from typing import Any, Literal, TypedDict, TypeGuard
 
@@ -25,6 +26,17 @@ class SymbolicMatrixJson(TypedDict):
 type MatrixOutput = (
     sp.MatrixBase | np.ndarray | list[list[sp.Expr]] | SymbolicMatrixJson
 )
+
+
+@dataclass(frozen=True, slots=True)
+class MatrixTerm:
+    """An editable term placed before or after the matrix."""
+
+    value: object
+    value_type: Literal["scalar", "vector"] = "scalar"
+    operation: Literal["add", "multiply"] = "add"
+    variables: tuple[str, ...] | None = None
+    vector_variables: tuple[str, ...] | None = None
 
 
 def is_symbolic_matrix_json(value: object) -> TypeGuard[SymbolicMatrixJson]:
@@ -117,6 +129,106 @@ def _expression(value: object, row: int, column: int) -> sp.Expr:
     return expression
 
 
+def _term_data(
+    name: str,
+    position: Literal["prefix", "suffix"],
+    term: MatrixTerm,
+    shape: tuple[int, int],
+) -> tuple[dict[str, str], psu.SympyJson]:
+    if not isinstance(term, MatrixTerm):
+        raise TypeError(f"{position}_term must be a MatrixTerm.")
+    if term.value_type not in {"scalar", "vector"}:
+        raise ValueError(f"Invalid {position} term value_type.")
+    if term.operation not in {"add", "multiply"}:
+        raise ValueError(f"Invalid {position} term operation.")
+    for field_name, names in (
+        ("variables", term.variables),
+        ("vector_variables", term.vector_variables),
+    ):
+        if names is not None and (
+            not isinstance(names, tuple)
+            or any(
+                not isinstance(variable, str) or not variable or "," in variable
+                for variable in names
+            )
+        ):
+            raise ValueError(f"{field_name} must be a tuple of symbol names.")
+    try:
+        expression = sp.sympify(term.value)
+    except (TypeError, ValueError, sp.SympifyError) as exc:
+        raise ValueError(f"Invalid {position} term expression.") from exc
+    if not isinstance(expression, sp.Expr) or expression.has(
+        sp.nan, sp.oo, -sp.oo, sp.zoo
+    ):
+        raise ValueError(f"Invalid {position} term expression.")
+
+    answer = pl.sympy_to_json(expression, allow_complex=True)
+    variables = tuple(sorted(set(answer["_variables"]) | set(term.variables or ())))
+    vector_variables: tuple[str, ...] = ()
+    if term.value_type == "vector":
+        if term.operation != "add":
+            raise ValueError("A vector term must use operation='add'.")
+        if shape[0] > 1 and shape[1] > 1:
+            raise ValueError("A vector term requires a one-row or one-column matrix.")
+        vector_variables = (
+            variables if term.vector_variables is None else term.vector_variables
+        )
+        if (
+            not vector_variables
+            or len(vector_variables) != len(set(vector_variables))
+            or any(variable not in variables for variable in vector_variables)
+        ):
+            raise ValueError(
+                "vector_variables must contain distinct symbols from the term expression."
+            )
+        try:
+            polynomial = sp.Poly(
+                expression, *(sp.Symbol(variable) for variable in vector_variables)
+            )
+        except sp.PolynomialError as exc:
+            raise ValueError(
+                "A vector term must be linear in its vector variables."
+            ) from exc
+        if polynomial.total_degree() > 1 or polynomial.coeff_monomial(1) != 0:
+            raise ValueError("A vector term must be linear in its vector variables.")
+    elif term.vector_variables is not None:
+        raise ValueError("vector_variables is only for vector terms.")
+
+    term_name = f"{name}_{position}"
+    custom_functions = ",".join(sorted(answer.get("_custom_functions", [])))
+    allow_complex = (
+        "true" if expression.has(sp.I) or expression.is_real is False else "false"
+    )
+    attributes = [
+        ("position", position),
+        ("operation", term.operation),
+        ("value-type", term.value_type),
+        ("answers-name", term_name),
+        ("formula-editor", "true"),
+    ]
+    if variables:
+        attributes.append(("variables", ",".join(variables)))
+    if vector_variables:
+        attributes.append(("vector-variables", ",".join(vector_variables)))
+    if custom_functions:
+        attributes.append(("custom-functions", custom_functions))
+    attributes.append(("allow-complex", allow_complex))
+    return (
+        {
+            "answers_name": term_name,
+            "position": position,
+            "operation": term.operation,
+            "value_type": term.value_type,
+            "variables": ",".join(variables),
+            "vector_variables": ",".join(vector_variables),
+            "custom_functions": custom_functions,
+            "allow_complex": allow_complex,
+            "attrs": _html_attrs(attributes),
+        },
+        answer,
+    )
+
+
 def matrix_to_json(
     value: object,
     *,
@@ -193,14 +305,19 @@ def set_matrix_answer(
     value: object,
     *,
     vector_orientation: Literal["row", "column"] = "column",
+    cell_variables: Sequence[str] = (),
+    prefix_term: MatrixTerm | None = None,
+    suffix_term: MatrixTerm | None = None,
 ) -> None:
     """Publish one matrix answer as native symbolic cells and rendering params.
 
     A one-dimensional sequence becomes a column vector unless ``vector_orientation``
     is ``"row"``. Two-dimensional and versioned JSON inputs retain their shape.
+    ``cell_variables`` makes additional symbols available in every cell.
     Question templates should iterate over ``params[name].cells`` in row-major
-    order. The ``attrs`` values are HTML-escaped attribute lists for
-    triple-Mustache insertion.
+    order and render optional ``prefix_term`` and ``suffix_term`` sections.
+    The ``attrs`` values are HTML-escaped attribute lists for triple-Mustache
+    insertion. Each term has a separate native symbolic answer.
     """
     if (
         not isinstance(name, str)
@@ -211,6 +328,11 @@ def set_matrix_answer(
         )
     if vector_orientation not in {"row", "column"}:
         raise ValueError("vector_orientation must be 'row' or 'column'.")
+    if isinstance(cell_variables, str | bytes | bytearray) or any(
+        not isinstance(variable, str) or not variable or "," in variable
+        for variable in cell_variables
+    ):
+        raise ValueError("cell_variables must contain nonempty symbol names.")
     rows = _rows(
         json_to_matrix(value) if isinstance(value, dict) else value,
         vector_orientation,
@@ -230,7 +352,9 @@ def set_matrix_answer(
                 raise ValueError(f"Correct answers already contain {cell_name!r}.")
             answer = pl.sympy_to_json(expression, allow_complex=True)
             encoded[cell_name] = answer
-            variables = ",".join(sorted(answer["_variables"]))
+            variables = ",".join(
+                sorted(set(answer["_variables"]) | set(cell_variables))
+            )
             custom_functions = ",".join(sorted(answer.get("_custom_functions", [])))
             allow_complex = (
                 "true"
@@ -256,6 +380,20 @@ def set_matrix_answer(
                 }
             )
 
+    term_params: dict[str, dict[str, str]] = {}
+    for position in ("prefix", "suffix"):
+        term = prefix_term if position == "prefix" else suffix_term
+        if term is None:
+            continue
+        term_metadata, answer = _term_data(
+            name, position, term, (len(rows), len(rows[0]))
+        )
+        term_name = term_metadata["answers_name"]
+        if term_name in answers:
+            raise ValueError(f"Correct answers already contain {term_name!r}.")
+        encoded[term_name] = answer
+        term_params[f"{position}_term"] = term_metadata
+
     params[name] = {
         "_version": 1,
         "rows": len(rows),
@@ -264,8 +402,22 @@ def set_matrix_answer(
             [("rows", str(len(rows))), ("columns", str(len(rows[0])))]
         ),
         "cells": cells,
+        **term_params,
     }
     answers.update(encoded)
+
+
+def _matrix_metadata(data: pl.QuestionData, name: str) -> dict[str, Any]:
+    metadata = data["params"].get(name)
+    if metadata is None:
+        raise ValueError(f"No matrix params found for {name!r}.")
+    if not isinstance(metadata, dict):
+        raise TypeError(f"Invalid matrix params for {name!r}.")
+    if "_version" in metadata and (
+        type(metadata["_version"]) is not int or metadata["_version"] != 1
+    ):
+        raise ValueError(f"Unsupported matrix params version for {name!r}.")
+    return metadata
 
 
 def get_matrix_answer(
@@ -284,15 +436,7 @@ def get_matrix_answer(
         raise ValueError("source must be 'submitted_answers' or 'correct_answers'.")
     if output not in {"sympy", "numpy", "list", "json"}:
         raise ValueError("output must be 'sympy', 'numpy', 'list', or 'json'.")
-    metadata = data["params"].get(name)
-    if metadata is None:
-        raise ValueError(f"No matrix params found for {name!r}.")
-    if not isinstance(metadata, dict):
-        raise TypeError(f"Invalid matrix params for {name!r}.")
-    if "_version" in metadata and (
-        type(metadata["_version"]) is not int or metadata["_version"] != 1
-    ):
-        raise ValueError(f"Unsupported matrix params version for {name!r}.")
+    metadata = _matrix_metadata(data, name)
     rows = metadata.get("rows")
     columns = metadata.get("columns")
     cells = metadata.get("cells")
@@ -333,9 +477,47 @@ def get_matrix_answer(
     return sp.Matrix(nested)
 
 
+def get_matrix_term_answer(
+    data: pl.QuestionData,
+    name: str,
+    position: Literal["prefix", "suffix"],
+    *,
+    source: Literal["submitted_answers", "correct_answers"] = "submitted_answers",
+) -> sp.Expr | None:
+    """Read one term, or return ``None`` when absent or incomplete."""
+    if position not in {"prefix", "suffix"}:
+        raise ValueError("position must be 'prefix' or 'suffix'.")
+    if source not in {"submitted_answers", "correct_answers"}:
+        raise ValueError("source must be 'submitted_answers' or 'correct_answers'.")
+    metadata = _matrix_metadata(data, name)
+    term = metadata.get(f"{position}_term")
+    if term is None:
+        return None
+    expected_name = f"{name}_{position}"
+    if (
+        not isinstance(term, dict)
+        or term.get("answers_name") != expected_name
+        or term.get("position") != position
+        or term.get("value_type") not in {"scalar", "vector"}
+        or term.get("operation") not in {"add", "multiply"}
+    ):
+        raise ValueError(f"Invalid {position} term params for {name!r}.")
+    if source == "submitted_answers" and expected_name in data.get("format_errors", {}):
+        return None
+    value = data[source].get(expected_name)
+    if value is None or value == "":
+        return None
+    expression = pl.from_json(value)
+    if not isinstance(expression, sp.Expr):
+        raise TypeError(f"Invalid symbolic answer for {expected_name!r}.")
+    return expression
+
+
 __all__ = [
+    "MatrixTerm",
     "SymbolicMatrixJson",
     "get_matrix_answer",
+    "get_matrix_term_answer",
     "is_symbolic_matrix_json",
     "json_to_matrix",
     "matrix_to_json",
