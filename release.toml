@@ -1,15 +1,15 @@
 version = 2
 source_branch = "main"
 target_branch = "release"
-history_source = "elements/pl-symbolic-matrix-input"
+history_source = "elements/pl-linear-input"
 
 [[include]]
-source = "elements/pl-symbolic-matrix-input"
+source = "elements/pl-linear-input"
 destination = "."
 
 [[include]]
-source = "serverFilesCourse/pl_symbolic_matrix_input"
-destination = "vendor/pl_symbolic_matrix_input"
+source = "serverFilesCourse/pl_linear_input"
+destination = "vendor/pl_linear_input"
 
 [[include]]
 source = "README.md"

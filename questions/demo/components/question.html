@@ -2,13 +2,6 @@
 <pl-question-panel>
   <p>Enter the components of the illustrated matrix. \(A=\begin{bmatrix}t&amp;2\\0&amp;t+1\end{bmatrix}\)</p>
 </pl-question-panel>
-
-<pl-symbolic-matrix-input
-  aria-label="Matrix A"
-  grading-method="component"
-  {{{params.A.attrs}}}
->
-  {{#params.A.cells}}
-  <pl-symbolic-matrix-cell {{{attrs}}}></pl-symbolic-matrix-cell>
-  {{/params.A.cells}}
-</pl-symbolic-matrix-input>
+<pl-linear-input aria-label="Matrix A" grading-method="component">
+  <pl-matrix {{{params.A.attrs}}}></pl-matrix>
+</pl-linear-input>

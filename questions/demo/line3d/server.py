@@ -1,16 +1,9 @@
 import prairielearn as pl
 import sympy as sp
-from pl_symbolic_matrix_input import MatrixTerm, set_matrix_answer
+from pl_linear_input import set_vector_answer
 
 
 def generate(data: pl.QuestionData) -> None:
-    t = sp.Symbol("t")
-    P = sp.Symbol("P")
-    set_matrix_answer(
-        data,
-        "line",
-        [2, -1, 3],
-        cell_variables=("t",),
-        prefix_term=MatrixTerm(t, operation="multiply"),
-        suffix_term=MatrixTerm(P, value_type="vector"),
-    )
+    set_vector_answer(data, "direction", [2, -1, 3])
+    data["correct_answers"]["parameter"] = pl.sympy_to_json(sp.Symbol("t"))
+    data["correct_answers"]["offset"] = pl.sympy_to_json(sp.Symbol("P"))

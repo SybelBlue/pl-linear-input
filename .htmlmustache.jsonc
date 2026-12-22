@@ -13,35 +13,26 @@
       "display": "block"
     },
     {
-      "name": "pl-symbolic-matrix-input",
+      "name": "pl-linear-input",
       "display": "inline",
-      "schema": "./elements/pl-symbolic-matrix-input/pl-symbolic-matrix-input.schema.json",
+      "schema": "./elements/pl-linear-input/pl-linear-input.schema.json",
       "children": [
-        {
-          "name": "pl-symbolic-matrix-cell"
-        },
-        {
-          "name": "pl-symbolic-matrix-scalar"
-        },
-        {
-          "name": "pl-symbolic-matrix-term"
-        },
-        {
-          "name": "pl-symbolic-input"
-        }
+        { "name": "pl-vector" },
+        { "name": "pl-matrix" },
+        { "name": "pl-summand" }
       ]
     },
     {
-      "name": "pl-symbolic-matrix-cell",
-      "schema": "./elements/pl-symbolic-matrix-input/pl-symbolic-matrix-cell.schema.json"
+      "name": "pl-summand",
+      "schema": "./elements/pl-linear-input/pl-summand.schema.json",
+      "children": [
+        { "name": "pl-scalar" },
+        { "name": "pl-vector" },
+        { "name": "pl-matrix" }
+      ]
     },
-    {
-      "name": "pl-symbolic-matrix-scalar",
-      "schema": "./elements/pl-symbolic-matrix-input/pl-symbolic-matrix-scalar.schema.json"
-    },
-    {
-      "name": "pl-symbolic-matrix-term",
-      "schema": "./elements/pl-symbolic-matrix-input/pl-symbolic-matrix-term.schema.json"
-    }
+    { "name": "pl-scalar", "schema": "./elements/pl-linear-input/pl-scalar.schema.json" },
+    { "name": "pl-vector", "schema": "./elements/pl-linear-input/pl-vector.schema.json" },
+    { "name": "pl-matrix", "schema": "./elements/pl-linear-input/pl-matrix.schema.json" }
   ]
 }

@@ -1,13 +1,6 @@
 <pl-question-panel>
   <p>Enter any nonzero scalar multiple of the displayed vector. \(v=(t,2)\)</p>
 </pl-question-panel>
-
-<pl-symbolic-matrix-input
-  aria-label="Vector v"
-  columns="2"
-  grading-method="colinear"
-  rows="1"
->
-  <pl-symbolic-matrix-cell answers-name="a11" formula-editor="true" variables="t"></pl-symbolic-matrix-cell>
-  <pl-symbolic-matrix-cell answers-name="a12" formula-editor="true" variables="t"></pl-symbolic-matrix-cell>
-</pl-symbolic-matrix-input>
+<pl-linear-input aria-label="Vector v" grading-method="colinear">
+  <pl-vector answers-name="v" length="2" orientation="row" variables="t"></pl-vector>
+</pl-linear-input>

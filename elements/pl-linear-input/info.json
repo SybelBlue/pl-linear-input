@@ -1,0 +1,7 @@
+{
+  "controller": "pl-linear-input.py",
+  "dependencies": {
+    "elementScripts": ["pl-linear-input.js"],
+    "elementStyles": ["pl-linear-input.css"]
+  }
+}

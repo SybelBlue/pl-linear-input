@@ -380,7 +380,7 @@ wheels = [
 ]
 
 [[package]]
-name = "pl-symbolic-matrix-input"
+name = "pl-linear-input"
 version = "0.1.0"
 source = { virtual = "." }
 dependencies = [

@@ -1,15 +1,12 @@
 <pl-question-panel>
-  <p>Represent \(v=(3t+2,8)\) as a scalar plus a vector times a scalar. Any expression with the same resulting entries receives credit.</p>
+  <p>Represent \(v=(3t+2,8)\) as a sum of two vectors. Any expression with the same resulting entries receives credit.</p>
 </pl-question-panel>
-
-<pl-symbolic-matrix-input
-  aria-label="Vector v"
-  columns="2"
-  grading-method="total"
-  rows="1"
->
-  <pl-symbolic-matrix-scalar position="prefix" operation="add" answers-name="left" formula-editor="true"></pl-symbolic-matrix-scalar>
-  <pl-symbolic-matrix-cell answers-name="a11" formula-editor="true" variables="t"></pl-symbolic-matrix-cell>
-  <pl-symbolic-matrix-cell answers-name="a12" formula-editor="true" variables="t"></pl-symbolic-matrix-cell>
-  <pl-symbolic-matrix-scalar position="suffix" operation="multiply" answers-name="right" formula-editor="true"></pl-symbolic-matrix-scalar>
-</pl-symbolic-matrix-input>
+<pl-linear-input aria-label="Vector v" grading-method="total">
+  <pl-summand>
+    <pl-scalar answers-name="parameter" variables="t"></pl-scalar>
+    <pl-vector answers-name="direction" length="2" orientation="row"></pl-vector>
+  </pl-summand>
+  <pl-summand>
+    <pl-vector answers-name="offset" length="2" orientation="row"></pl-vector>
+  </pl-summand>
+</pl-linear-input>

@@ -1,22 +1,22 @@
-window.PLSymbolicMatrixInput = function (id) {
-  const matrix = document.getElementById(id);
-  if (!matrix || matrix.dataset.initialized === 'true') return;
-  matrix.dataset.initialized = 'true';
+window.PLLinearInput = function (id) {
+  const linearInput = document.getElementById(id);
+  if (!linearInput || linearInput.dataset.initialized === 'true') return;
+  linearInput.dataset.initialized = 'true';
 
-  const slot = matrix?.querySelector('.pl-symbolic-matrix-input-help-slot');
+  const slot = linearInput?.querySelector('.pl-linear-input-help-slot');
   // Bootstrap removes title when it initializes the native popover. Select
   // its stable data attribute instead, and preserve the existing button.
-  const button = matrix?.querySelector(
-    '.pl-symbolic-matrix-input-help-source .pl-symbolic-input > button[data-bs-toggle="popover"]',
+  const button = linearInput?.querySelector(
+    '.pl-linear-input-help-source .pl-symbolic-input > button[data-bs-toggle="popover"]',
   );
   if (slot && button) {
-    button.classList.add('pl-symbolic-matrix-input-help');
+    button.classList.add('pl-linear-input-help');
     button.setAttribute('aria-label', 'Symbolic input help');
     slot.replaceWith(button);
   }
 
-  const keyboardButton = matrix.querySelector('.pl-symbolic-matrix-input-keyboard');
-  const fields = matrix.querySelectorAll('.pl-symbolic-matrix-input-body math-field');
+  const keyboardButton = linearInput.querySelector('.pl-linear-input-keyboard');
+  const fields = linearInput.querySelectorAll('.pl-linear-input-body math-field');
   if (!keyboardButton || fields.length === 0) return;
 
   let activeField = fields[0];

@@ -13,7 +13,7 @@ deps-install:
 	pnpm install --frozen-lockfile
 
 check: vendor-verify test test-e2e validate
-	$(UV_RUN) ruff format --check elements questions scripts serverFilesCourse/pl_symbolic_matrix_input serverFilesCourse/tests
+	$(UV_RUN) ruff format --check elements questions scripts serverFilesCourse/pl_linear_input serverFilesCourse/tests
 	$(UV_RUN) pyright
 
 test:

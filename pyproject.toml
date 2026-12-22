@@ -1,5 +1,5 @@
 [project]
-name = "pl-symbolic-matrix-input"
+name = "pl-linear-input"
 version = "0.1.0"
 requires-python = ">=3.13"
 dependencies = ["chevron==0.14.0", "lxml>=6.1.0", "prairielearn", "numpy==2.4.6", "sympy==1.14.0"]
@@ -23,7 +23,7 @@ rev = "2c60f70a0ef817a2dc33fe15cb8e56de5035d6ed"
 subdirectory = "apps/prairielearn/python"
 
 [tool.pyright]
-include = ["elements", "questions", "scripts", "serverFilesCourse/pl_symbolic_matrix_input", "serverFilesCourse/tests"]
+include = ["elements", "questions", "scripts", "serverFilesCourse/pl_linear_input", "serverFilesCourse/tests"]
 extraPaths = ["serverFilesCourse"]
 reportMissingModuleSource = false
 
