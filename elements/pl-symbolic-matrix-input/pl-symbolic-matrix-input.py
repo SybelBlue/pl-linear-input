@@ -21,6 +21,15 @@ from prairielearn.timeout_utils import SignalTimeout, TimeoutState
 
 TEMPLATE_PATH = Path(__file__).with_suffix(".mustache")
 SUBSCRIPT_DIGITS = str.maketrans("0123456789", "₀₁₂₃₄₅₆₇₈₉")
+LABEL_DEFAULT = ""
+SUFFIX_DEFAULT = ""
+LATEX_LEADER_DEFAULT = ""
+LATEX_FOLLOWER_DEFAULT = ""
+PLACEHOLDER_DEFAULT: str | None = None
+SHOW_HELP_TEXT_DEFAULT = True
+DISPLAY_DEFAULT = "inline"
+BRACKETS_DEFAULT = "square"
+GRADING_METHOD_DEFAULT = "component"
 
 
 @dataclass(frozen=True, slots=True)
@@ -55,18 +64,20 @@ class _Config:
             raise ValueError("rows and columns must be positive integers.")
         if not pl.get_string_attrib(element, "aria-label").strip():
             raise ValueError("aria-label must not be blank.")
-        brackets = pl.get_string_attrib(element, "brackets", "square")
+        brackets = pl.get_string_attrib(element, "brackets", BRACKETS_DEFAULT)
         if brackets not in {"square", "round", "angle", "bar", "barbar", "none"}:
             raise ValueError(
                 "brackets must be square, round, angle, bar, barbar, or none."
             )
-        if pl.get_string_attrib(element, "display", "inline") not in {
+        if pl.get_string_attrib(element, "display", DISPLAY_DEFAULT) not in {
             "inline",
             "block",
         }:
             raise ValueError("display must be inline or block.")
-        pl.get_boolean_attrib(element, "show-help-text", True)
-        grading_method = pl.get_string_attrib(element, "grading-method", "component")
+        pl.get_boolean_attrib(element, "show-help-text", SHOW_HELP_TEXT_DEFAULT)
+        grading_method = pl.get_string_attrib(
+            element, "grading-method", GRADING_METHOD_DEFAULT
+        )
         if grading_method not in {"component", "exact", "total", "colinear"}:
             raise ValueError(
                 "grading-method must be component, exact, total, or colinear."
@@ -144,39 +155,46 @@ class _Config:
 
     @property
     def label(self) -> str:
-        return pl.get_string_attrib(self.element, "label", "")
+        return pl.get_string_attrib(self.element, "label", LABEL_DEFAULT)
 
     @property
     def suffix(self) -> str:
-        return pl.get_string_attrib(self.element, "suffix", "")
+        return pl.get_string_attrib(self.element, "suffix", SUFFIX_DEFAULT)
 
     @property
     def latex_leader(self) -> str:
-        return pl.get_string_attrib(self.element, "latex-leader", "")
+        return pl.get_string_attrib(self.element, "latex-leader", LATEX_LEADER_DEFAULT)
 
     @property
     def latex_follower(self) -> str:
-        return pl.get_string_attrib(self.element, "latex-follower", "")
+        return pl.get_string_attrib(self.element, "latex-follower", LATEX_FOLLOWER_DEFAULT)
 
     @property
     def placeholder(self) -> str | None:
-        return pl.get_string_attrib(self.element, "placeholder", None)
+        return pl.get_string_attrib(self.element, "placeholder", PLACEHOLDER_DEFAULT)
 
     @property
     def show_help_text(self) -> bool:
-        return pl.get_boolean_attrib(self.element, "show-help-text", True)
+        return pl.get_boolean_attrib(
+            self.element, "show-help-text", SHOW_HELP_TEXT_DEFAULT
+        )
 
     @property
     def inline(self) -> bool:
-        return pl.get_string_attrib(self.element, "display", "inline") == "inline"
+        return (
+            pl.get_string_attrib(self.element, "display", DISPLAY_DEFAULT)
+            == DISPLAY_DEFAULT
+        )
 
     @property
     def brackets(self) -> str:
-        return pl.get_string_attrib(self.element, "brackets", "square")
+        return pl.get_string_attrib(self.element, "brackets", BRACKETS_DEFAULT)
 
     @property
     def grading_method(self) -> str:
-        return pl.get_string_attrib(self.element, "grading-method", "component")
+        return pl.get_string_attrib(
+            self.element, "grading-method", GRADING_METHOD_DEFAULT
+        )
 
 
 def _native_cells(
