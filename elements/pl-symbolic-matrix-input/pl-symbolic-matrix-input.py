@@ -352,7 +352,7 @@ def render(element_html: str, data: pl.QuestionData) -> str:
             )
         rendered_cells.append(
             {
-                "width": f"{size}ch" if inline else "100%",
+                "min_width": f"max(10rem, {size}ch)" if inline else "10rem",
                 "input": lxml.html.tostring(cell, encoding="unicode", with_tail=False),
             }
         )

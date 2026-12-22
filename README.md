@@ -87,10 +87,12 @@ column for a vector.
 Every cell must explicitly set `formula-editor="true"` so the native parser
 uses the editor's submission format in every lifecycle phase.
 
-In inline mode, cell widths use their `size` in character units (default 14,
-minimum display width 10rem). In block mode, cells expand to share the available
-width, retaining that minimum; a grid that does not fit scrolls horizontally
-inside the control without changing the row order.
+In inline mode, each cell's `size` sets a minimum width in character units
+(default 14, at least 10rem); cells in the same column fill the widest cell's
+column. In block mode, cells expand to share the available width, retaining
+that minimum. Cells in the same row share the height of the tallest input.
+A grid that does not fit scrolls horizontally inside the control without
+changing the row order.
 Default placeholders use space-separated Unicode row and column subscripts,
 such as `a₁ ₁` and `a₂ ₃` when both dimensions exceed 1.
 Dimensions of size 1 are omitted: row and column
