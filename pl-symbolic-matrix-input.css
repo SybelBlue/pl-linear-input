@@ -71,6 +71,26 @@
   min-width: min-content;
 }
 
+.pl-symbolic-matrix-input-response.pl-symbolic-matrix-input-block {
+  width: max-content;
+}
+
+.pl-symbolic-matrix-input-response.pl-symbolic-matrix-input-block
+  > .pl-symbolic-matrix-input-control {
+  width: max-content;
+}
+
+.pl-symbolic-matrix-input-response.pl-symbolic-matrix-input-block
+  > .pl-symbolic-matrix-input-control
+  > .pl-symbolic-matrix-input-body {
+  flex: 0 0 auto;
+}
+
+.pl-symbolic-matrix-input-response.pl-symbolic-matrix-input-block
+  .pl-symbolic-matrix-input-matrix {
+  flex: 0 0 auto;
+}
+
 .pl-symbolic-matrix-input-grid {
   display: grid;
   align-items: stretch;

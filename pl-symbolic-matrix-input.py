@@ -350,12 +350,19 @@ def render(element_html: str, data: pl.QuestionData) -> str:
                 "aria-label",
                 f"{accessible_label}, row {row} of {rows}, column {column} of {columns}",
             )
+        min_width = (
+            (f"max(10rem, {size}ch)" if inline else "10rem") if question else "0"
+        )
         rendered_cells.append(
             {
-                "min_width": f"max(10rem, {size}ch)" if inline else "10rem",
+                "min_width": min_width,
                 "input": lxml.html.tostring(cell, encoding="unicode", with_tail=False),
             }
         )
+
+    grid_column_width = (
+        "minmax(10rem, 1fr)" if question and not inline else "max-content"
+    )
 
     # PrairieLearn renders the native children next and collects their assets;
     # all other lifecycle phases traverse the original children directly.
@@ -381,7 +388,7 @@ def render(element_html: str, data: pl.QuestionData) -> str:
                 "score_badge": score_badge,
                 "brackets": pl.get_string_attrib(element, "brackets", "square"),
                 "columns": columns,
-                "grid_columns": f"repeat({columns}, {'max-content' if inline else 'minmax(10rem, 1fr)'})",
+                "grid_columns": f"repeat({columns}, {grid_column_width})",
                 "cells": rendered_cells,
             },
         ).strip()
