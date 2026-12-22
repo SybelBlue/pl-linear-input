@@ -73,12 +73,14 @@
 
 .pl-symbolic-matrix-input-grid {
   display: grid;
-  align-items: start;
+  align-items: stretch;
   gap: 0.25rem;
   padding-block: 0.25rem;
 }
 
 .pl-symbolic-matrix-input-cell {
+  display: flex;
+  flex-direction: column;
   min-width: 10rem;
 }
 
@@ -87,7 +89,14 @@
   margin-left: 0 !important;
 }
 
+.pl-symbolic-matrix-input-control.input-group .pl-symbolic-matrix-input-cell > .d-inline-block {
+  display: flex !important;
+  flex: 1;
+  flex-direction: column;
+}
+
 .pl-symbolic-matrix-input .pl-symbolic-input {
+  flex: 1;
   width: 100%;
 }
 
