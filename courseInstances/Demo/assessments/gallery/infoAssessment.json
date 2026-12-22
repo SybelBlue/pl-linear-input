@@ -17,6 +17,10 @@
           "points": 1
         },
         {
+          "id": "demo/line3d",
+          "points": 1
+        },
+        {
           "id": "demo/colinear",
           "points": 1
         }
