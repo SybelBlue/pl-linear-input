@@ -257,3 +257,123 @@ def test_zero_expression_reference_generates_linear_incorrect_submission(
     monkeypatch.setattr(linear, "_native", lambda *args: None)
     linear.test(source, test_data)
     assert test_data["raw_submitted_answers"]["point"] == "P"
+
+
+def test_total_requires_scalar_reference(monkeypatch: pytest.MonkeyPatch) -> None:
+    source = root(summand(vector("v"), scalar("a")))
+    data = data_for({"v": matrix_to_json([1, 2])}, {})
+    monkeypatch.setattr(linear, "_native", lambda *args: None)
+    with pytest.raises(
+        ValueError, match="requires a finite symbolic correct answer for a"
+    ):
+        linear.prepare(source, data)
+
+
+def test_total_matches_symbols_across_fields_despite_assumptions(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    t_real = sp.Symbol("t", real=True)
+    t_plain = sp.Symbol("t")
+    source = root(summand(vector("v"), scalar("a")))
+    data = data_for(
+        {"a": symbolic(t_real), "v": matrix_to_json([1, 2])},
+        {"a": symbolic(1), "v": matrix_to_json([t_plain, 2 * t_plain])},
+    )
+    monkeypatch.setattr(linear, "_native", lambda *args: None)
+    linear.grade(source, data)
+    assert data["partial_scores"]["a"]["score"] == 1
+    assert data["partial_scores"]["v"]["score"] == 1
+
+
+def test_expression_reference_accepts_assumed_basis_symbol(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    source = root(vector("point", mode="expression", variables="P"))
+    data = data_for({"point": symbolic(sp.Symbol("P", real=True))}, {})
+    monkeypatch.setattr(linear, "_native", lambda *args: None)
+    linear.prepare(source, data)
+
+
+def test_component_name_is_registered_and_conflicts_are_rejected(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    source = root(vector("v"), "component")
+    data = data_for({"v": matrix_to_json([1, 2])}, {})
+    monkeypatch.setattr(linear, "_native", lambda *args: None)
+    linear.prepare(source, data)
+    assert data["answers_names"]["v"] is True
+    duplicate = data_for({"v": matrix_to_json([1, 2])}, {})
+    duplicate["answers_names"]["v"] = True
+    with pytest.raises(KeyError, match="Duplicate"):
+        linear.prepare(source, duplicate)
+
+
+def test_component_without_reference_allows_custom_grading(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    source = root(vector("v"), "component")
+    data = data_for({}, {})
+    monkeypatch.setattr(linear, "_native", lambda *args: None)
+    linear.prepare(source, data)
+    assert "v" in data["answers_names"]
+    assert not any(
+        name.startswith("__pl_linear_v_") for name in data["correct_answers"]
+    )
+
+
+def test_expression_inline_correct_answer_is_checked_after_native_prepare(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    source = root(
+        '<pl-vector answers-name="v" length="2" mode="expression" variables="P" correct-answer="P"></pl-vector>'
+    )
+    data = data_for({}, {})
+
+    def native(phase, fields, data):
+        assert phase == "prepare"
+        data["correct_answers"]["v"] = symbolic("P")
+
+    monkeypatch.setattr(linear, "_native", native)
+    linear.prepare(source, data)
+
+
+def test_invalid_component_case_includes_public_format_error(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    source = root(vector("v"), "component")
+    test_data = cast(pl.ElementTestData, data_for({"v": matrix_to_json([1, 2])}, {}))
+    test_data["test_type"] = "invalid"
+
+    def native(phase, fields, data):
+        data["format_errors"][fields[0].name] = "Invalid expression"
+
+    monkeypatch.setattr(linear, "_native", native)
+    linear.test(source, test_data)
+    assert "v" in test_data["format_errors"]
+
+
+def test_timeout_error_reaches_rendered_native_field(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    source = root(vector("v"))
+    data = data_for({"v": matrix_to_json([1, 2])}, {"v": matrix_to_json([1, 2])})
+    monkeypatch.setattr(linear, "_native", lambda *args: None)
+    monkeypatch.setattr(linear, "_result_correct", lambda *args: False)
+
+    class TimedOut:
+        state = linear.TimeoutState.TIMED_OUT
+
+        def __init__(self, seconds):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+    monkeypatch.setattr(linear, "SignalTimeout", TimedOut)
+    linear.grade(source, data)
+    message = data["format_errors"]["v"]
+    assert "converge" in message
+    assert data["format_errors"]["__pl_linear_v_r1_c1"] == message

@@ -392,10 +392,20 @@ def _expression(element: lxml.html.HtmlElement, value: Any) -> sp.Expr | None:
             )
     except (TypeError, ValueError, psu.BaseSympyError):
         return None
-    return (
-        result
-        if isinstance(result, sp.Expr) and not result.has(sp.nan, sp.oo, -sp.oo, sp.zoo)
-        else None
+    if not isinstance(result, sp.Expr) or result.has(sp.nan, sp.oo, -sp.oo, sp.zoo):
+        return None
+    # Native inputs may restore per-field SymPy assumptions. A symbol has one
+    # meaning throughout the combined expression, regardless of which field
+    # supplied it. Preserve Dummy coordinates created later for basis symbols.
+    return cast(
+        sp.Expr,
+        result.xreplace(
+            {
+                symbol: sp.Symbol(symbol.name)
+                for symbol in result.free_symbols
+                if type(symbol) is sp.Symbol
+            }
+        ),
     )
 
 
@@ -490,16 +500,29 @@ def _split_correct(config: _Config, data: pl.QuestionData | pl.ElementTestData) 
     answers = data["correct_answers"]
     for summand in config.summands:
         operand = summand.operand
-        if operand.mode == "components":
-            values = _grouped(operand, answers.get(operand.name))
-            if values is None:
-                raise ValueError(
-                    f"Missing or invalid grouped correct answer for {operand.name}."
-                )
-            for field, value in zip(operand.fields, values):
-                answers[field.name] = pl.sympy_to_json(value, allow_complex=True)
-        else:
-            expression = _expression(operand.element, answers.get(operand.name))
+        if operand.mode != "components":
+            continue
+        if operand.name not in answers:
+            if config.method is _GradingMethod.COMPONENT:
+                continue
+            raise ValueError(
+                f"{config.method.value} grading requires a correct answer for {operand.name}."
+            )
+        values = _grouped(operand, answers[operand.name])
+        if values is None:
+            raise ValueError(f"Invalid grouped correct answer for {operand.name}.")
+        for field, value in zip(operand.fields, values):
+            answers[field.name] = pl.sympy_to_json(value, allow_complex=True)
+
+
+def _validate_correct(
+    config: _Config, data: pl.QuestionData | pl.ElementTestData
+) -> None:
+    answers = data["correct_answers"]
+    for summand in config.summands:
+        operand = summand.operand
+        if operand.mode == "expression" and operand.name in answers:
+            expression = _expression(operand.element, answers[operand.name])
             if (
                 expression is None
                 or _linear_components(operand, expression, {}) is None
@@ -507,12 +530,33 @@ def _split_correct(config: _Config, data: pl.QuestionData | pl.ElementTestData) 
                 raise ValueError(
                     f"Expression answer for {operand.name} must be linear in basis-variables."
                 )
+        for scalar in (summand.prefix, summand.suffix):
+            if (
+                scalar is not None
+                and config.method is not _GradingMethod.COMPONENT
+                and _expression(scalar.element, answers.get(scalar.name)) is None
+            ):
+                raise ValueError(
+                    f"{config.method.value} grading requires a finite symbolic correct answer for {scalar.name}."
+                )
+        if (
+            operand.mode == "expression"
+            and operand.name not in answers
+            and config.method is not _GradingMethod.COMPONENT
+        ):
+            raise ValueError(
+                f"{config.method.value} grading requires a correct answer for {operand.name}."
+            )
 
 
 def prepare(element_html: str, data: pl.QuestionData) -> None:
     config = _Config.parse(element_html)
+    for summand in config.summands:
+        if summand.operand.mode == "components":
+            pl.check_answers_names(data, summand.operand.name)
     _split_correct(config, data)
     _native("prepare", config.native_fields, data)
+    _validate_correct(config, data)
 
 
 def parse(element_html: str, data: pl.QuestionData) -> None:
@@ -612,9 +656,9 @@ def grade(element_html: str, data: pl.QuestionData) -> None:
         with SignalTimeout(3) as timeout:
             correct = _result_correct(config, data)
         if timeout.state == TimeoutState.TIMED_OUT:
-            data["format_errors"][config.public_fields[0].name] = (
-                "Your answer did not converge; try simpler expressions."
-            )
+            message = "Your answer did not converge; try simpler expressions."
+            data["format_errors"][config.public_fields[0].name] = message
+            data["format_errors"][config.native_fields[0].name] = message
             correct = False
     _uniform_score(config, data, correct)
 
@@ -623,12 +667,17 @@ def test(element_html: str, data: pl.ElementTestData) -> None:
     config = _Config.parse(element_html)
     _split_correct(config, data)
     _native("test", config.native_fields, data)
+    _validate_correct(config, data)
     for summand in config.summands:
         operand = summand.operand
         if operand.mode == "components":
             # The component inputs are private; the test harness tracks the
             # grouped public answer name.
             data["raw_submitted_answers"][operand.name] = "grouped components"
+            if data["test_type"] == "invalid":
+                data["format_errors"][operand.name] = (
+                    "One or more components are invalid."
+                )
     if data["test_type"] == "incorrect" and config.method in {
         _GradingMethod.TOTAL,
         _GradingMethod.COLINEAR,
