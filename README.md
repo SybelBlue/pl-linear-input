@@ -56,6 +56,8 @@ The element accepts `grading-method="component|exact|total|colinear"`. `componen
 
 The optional root attributes `label`, `suffix`, `latex-leader`, `latex-follower`, `brackets`, `display`, `placeholder`, and `show-help-text` control the shared display. One keyboard and one symbolic help control serve all editors. Each component receives an accessible row and column label.
 
+Correct and submitted answer panels render complete answers as LaTeX, using the selected matrix bracket style (`bmatrix`, `pmatrix`, and so on). An invalid or incomplete submission keeps the structured field display so its feedback remains visible.
+
 ## Python answer helpers
 
 `pl_linear_input` stores component answers as version 1 `symbolic_matrix` JSON under the operand's public answer name. The element generates private native cell names when it prepares the question and collects parsed cells into the same grouped representation. Scalar and expression operands use PrairieLearn's ordinary SymPy JSON values.

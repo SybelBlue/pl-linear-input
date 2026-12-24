@@ -54,7 +54,8 @@
 }
 
 .pl-linear-input-latex-leader,
-.pl-linear-input-latex-follower {
+.pl-linear-input-latex-follower,
+.pl-linear-input-rendered-answer {
   flex: none;
   white-space: nowrap;
 }

@@ -730,6 +730,71 @@ def _score_badge(config: _Config, data: pl.QuestionData) -> dict[str, Any] | Non
     return {key: value}
 
 
+def _response_latex(config: _Config, data: pl.QuestionData) -> str | None:
+    panel = data.get("panel")
+    if panel not in {"answer", "submission"}:
+        return None
+    if panel == "submission" and any(
+        field.name in data.get("format_errors", {})
+        for field in (*config.native_fields, *config.public_fields)
+    ):
+        return None
+    answers = (
+        data["correct_answers"] if panel == "answer" else data["submitted_answers"]
+    )
+    brackets = pl.get_string_attrib(config.element, "brackets", "square")
+    environment = {
+        "square": "bmatrix",
+        "round": "pmatrix",
+        "angle": "matrix",
+        "bar": "vmatrix",
+        "barbar": "Vmatrix",
+        "none": "matrix",
+    }[brackets]
+    terms = []
+    for summand in config.summands:
+        operand = summand.operand
+        if operand.mode == "components":
+            values = _grouped(operand, answers.get(operand.name))
+            if values is None:
+                return None
+            rows = [
+                " & ".join(sp.latex(value) for value in values[i : i + operand.columns])
+                for i in range(0, len(values), operand.columns)
+            ]
+            matrix = (
+                rf"\begin{{{environment}}}"
+                + r" \\ ".join(rows)
+                + rf"\end{{{environment}}}"
+            )
+            operand_latex = (
+                rf"\left\langle {matrix}\right\rangle"
+                if brackets == "angle"
+                else matrix
+            )
+        else:
+            expression = _expression(operand.element, answers.get(operand.name))
+            if expression is None:
+                return None
+            operand_latex = sp.latex(expression)
+            if expression.is_Add and (summand.prefix or summand.suffix):
+                operand_latex = rf"\left({operand_latex}\right)"
+        factors = []
+        for scalar in (summand.prefix, summand.suffix):
+            if scalar is None:
+                factors.append(None)
+                continue
+            value = _expression(scalar.element, answers.get(scalar.name))
+            if value is None:
+                return None
+            latex = sp.latex(value)
+            factors.append(rf"\left({latex}\right)" if value.is_Add else latex)
+        terms.append(
+            r"\,".join(part for part in (factors[0], operand_latex, factors[1]) if part)
+        )
+    return " + ".join(terms)
+
+
 def render(element_html: str, data: pl.QuestionData) -> str:
     config = _Config.parse(element_html)
     question = data.get("panel", "question") == "question"
@@ -834,6 +899,7 @@ def render(element_html: str, data: pl.QuestionData) -> str:
                 "latex_follower": pl.get_string_attrib(
                     config.element, "latex-follower", ""
                 ),
+                "response_latex": _response_latex(config, data),
                 "summands": summands,
                 "show_keyboard": question and data.get("editable", True),
                 "show_help": question and help_text,
