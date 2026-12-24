@@ -99,6 +99,63 @@ def test_multiple_summands_render_in_authored_order() -> None:
 
 
 @pytest.mark.parametrize(
+    "brackets,expected",
+    [
+        ("square", r"\begin{bmatrix}1 & 2 \\ 3 & 4\end{bmatrix}"),
+        ("round", r"\begin{pmatrix}1 & 2 \\ 3 & 4\end{pmatrix}"),
+        (
+            "angle",
+            r"\left\langle \begin{matrix}1 & 2 \\ 3 & 4\end{matrix}\right\rangle",
+        ),
+        ("bar", r"\begin{vmatrix}1 & 2 \\ 3 & 4\end{vmatrix}"),
+        ("barbar", r"\begin{Vmatrix}1 & 2 \\ 3 & 4\end{Vmatrix}"),
+        ("none", r"\begin{matrix}1 & 2 \\ 3 & 4\end{matrix}"),
+    ],
+)
+def test_answer_panel_renders_latex_matrix(brackets: str, expected: str) -> None:
+    source = (
+        f'<pl-linear-input aria-label="Matrix A" brackets="{brackets}">'
+        '<pl-matrix answers-name="A" rows="2" columns="2"></pl-matrix>'
+        "</pl-linear-input>"
+    )
+    data = data_for({"A": matrix_to_json([[1, 2], [3, 4]])}, {})
+    data["panel"] = "answer"
+    data["format_errors"]["__pl_linear_A_r1_c1"] = "Invalid submission"
+    rendered = lxml.html.fragment_fromstring(linear.render(source, data))
+    assert rendered.find(".//pl-symbolic-input") is None
+    assert rendered.find(".//span[@class='pl-linear-input-rendered-answer']").text == (
+        rf"\({expected}\)"
+    )
+
+
+def test_submission_panel_renders_submitted_latex_combination() -> None:
+    source = root(
+        summand(vector("v"), scalar("a"))
+        + summand(vector("point", mode="expression", variables="P,R"))
+    )
+    data = data_for(
+        {"a": symbolic(1), "v": matrix_to_json([9, 9]), "point": symbolic("P")},
+        {"a": symbolic(2), "v": matrix_to_json([1, 2]), "point": symbolic("P+R")},
+    )
+    data["panel"] = "submission"
+    rendered = lxml.html.fragment_fromstring(linear.render(source, data))
+    latex = rendered.find(".//span[@class='pl-linear-input-rendered-answer']")
+    assert latex is not None
+    assert latex.text == (r"\(2\,\begin{bmatrix}1 \\ 2\end{bmatrix} + P + R\)")
+    assert rendered.find(".//pl-symbolic-input") is None
+
+
+def test_invalid_submission_keeps_native_field_feedback() -> None:
+    source = root(vector("v"))
+    data = data_for({"v": matrix_to_json([1, 2])}, {"v": matrix_to_json([1, 2])})
+    data["panel"] = "submission"
+    data["format_errors"]["__pl_linear_v_r1_c1"] = "Invalid expression"
+    rendered = lxml.html.fragment_fromstring(linear.render(source, data))
+    assert rendered.find(".//span[@class='pl-linear-input-rendered-answer']") is None
+    assert len(rendered.findall(".//pl-symbolic-input")) == 2
+
+
+@pytest.mark.parametrize(
     "children,match",
     [
         (vector("v") + vector("w"), "one direct"),

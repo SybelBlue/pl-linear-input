@@ -11,6 +11,8 @@
     {{/show_label}}
     <span class="pl-linear-input-body{{#question}} form-control{{/question}}">
       {{#latex_leader}}<span class="pl-linear-input-latex-leader">\({{latex_leader}}\)</span>{{/latex_leader}}
+      {{#response_latex}}<span class="pl-linear-input-rendered-answer">\({{response_latex}}\)</span>{{/response_latex}}
+      {{^response_latex}}
       {{#summands}}
         {{#plus}}<span class="pl-linear-input-operator">+</span>{{/plus}}
         {{#prefix}}
@@ -34,6 +36,7 @@
           <span class="pl-linear-input-scalar{{#help_source}} pl-linear-input-help-source{{/help_source}}" style="min-width: {{min_width}}">{{{input}}}</span>
         {{/suffix}}
       {{/summands}}
+      {{/response_latex}}
       {{#latex_follower}}<span class="pl-linear-input-latex-follower">\({{latex_follower}}\)</span>{{/latex_follower}}
     </span>
     {{#show_suffix}}<span class="pl-linear-input-suffix{{#question}} input-group-text{{/question}}" id="{{suffix_id}}">{{suffix}}</span>{{/show_suffix}}
